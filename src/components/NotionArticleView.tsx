@@ -12,6 +12,7 @@ import { useRouteTransition } from './RouteTransitionProvider'
 import AiOracleModal from './AiOracleModal'
 import CommentSection from './CommentSection'
 import PrecisionCursor from './PrecisionCursor'
+import CareerTimeline, { extractCareerTimeline } from './CareerTimeline'
 import { soundscape } from '@/lib/soundscape'
 
 const NotionRenderer = dynamic(
@@ -117,6 +118,7 @@ export default function NotionArticleView({
 
   const tocItems = useMemo(() => extractToc(recordMap), [recordMap])
   const hasToc = tocItems.length > 0
+  const careerTimeline = useMemo(() => extractCareerTimeline(recordMap), [recordMap])
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -411,13 +413,14 @@ export default function NotionArticleView({
                     )}
                     {post.tags.length > 0 && (
                       <span className="inline-flex items-center gap-1.5 flex-wrap">
-                        <Tag className="w-3.5 h-3.5" />
+                        <Tag className="w-3.5 h-3.5 text-white/85" />
                         {post.tags.map((t) => (
                           <span
                             key={t}
-                            className="font-mono px-2 py-0.5 rounded-full bg-white/10 text-white/85"
+                            className="font-mono font-medium text-[11.5px] px-2.5 py-0.5 rounded-full bg-black/40 backdrop-blur-md border border-white/25 text-white/95 shadow-sm"
                           >
-                            #{t}
+                            <span className="text-[#f09c52] font-semibold">#</span>
+                            {t}
                           </span>
                         ))}
                       </span>
@@ -507,10 +510,14 @@ export default function NotionArticleView({
                       )}
                       {post.tags.length > 0 && (
                         <span className="inline-flex items-center gap-1.5 flex-wrap">
-                          <Tag className="w-3.5 h-3.5" />
+                          <Tag className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
                           {post.tags.map((t) => (
-                            <span key={t} className="font-mono">
-                              #{t}
+                            <span
+                              key={t}
+                              className="tag-chip text-[11.5px] px-2.5 py-0.5 rounded-full"
+                            >
+                              <span className="tag-hash">#</span>
+                              <span>{t}</span>
                             </span>
                           ))}
                         </span>
@@ -547,6 +554,9 @@ export default function NotionArticleView({
                       Code
                     }}
                   />
+                  {careerTimeline && (
+                    <CareerTimeline timeline={careerTimeline} mood={mood} />
+                  )}
                 </div>
               )}
 

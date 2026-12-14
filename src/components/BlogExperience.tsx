@@ -684,16 +684,19 @@ export default function BlogExperience({ siteData, creatorStats }: BlogExperienc
                             {post.tags.length > 0 && (
                               <div className="mt-4 flex flex-wrap gap-2">
                                 {post.tags.slice(0, 5).map((tag) => (
-                                  <span
+                                  <button
                                     key={tag}
-                                    className="text-[11px] font-mono px-2.5 py-0.5 rounded-full"
-                                    style={{
-                                      border: '1px solid var(--rule)',
-                                      color: 'var(--muted)'
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      setSelectedTag(tag)
+                                      jumpToArchiveView('tags')
                                     }}
+                                    className="tag-chip tag-chip-interactive text-[11.5px] px-2.5 py-0.5 rounded-full"
                                   >
-                                    #{tag}
-                                  </span>
+                                    <span className="tag-hash">#</span>
+                                    <span>{tag}</span>
+                                  </button>
                                 ))}
                               </div>
                             )}
@@ -847,33 +850,27 @@ export default function BlogExperience({ siteData, creatorStats }: BlogExperienc
 
                 <div className="flex flex-wrap gap-2.5 mb-8">
                   <button
+                    type="button"
                     onClick={() => setSelectedTag(null)}
-                    className="px-3.5 py-1.5 rounded-full text-xs font-mono transition"
-                    style={{
-                      backgroundColor: selectedTag === null ? 'var(--accent)' : 'transparent',
-                      color: selectedTag === null ? '#fff' : 'var(--muted)',
-                      border:
-                        selectedTag === null
-                          ? '1px solid var(--accent)'
-                          : '1px solid var(--rule-strong)'
-                    }}
+                    data-active={selectedTag === null}
+                    className="tag-chip tag-chip-interactive px-3.5 py-1.5 rounded-full text-xs"
                   >
-                    全部 ({siteData.totalCount})
+                    <span>全部</span>
+                    <span className="opacity-75 text-[11px] ml-0.5">({siteData.totalCount})</span>
                   </button>
                   {siteData.tags.map((tag) => {
                     const active = selectedTag === tag.name
                     return (
                       <button
                         key={tag.name}
+                        type="button"
                         onClick={() => setSelectedTag(active ? null : tag.name)}
-                        className="px-3.5 py-1.5 rounded-full text-xs font-mono transition"
-                        style={{
-                          backgroundColor: active ? 'var(--accent)' : 'transparent',
-                          color: active ? '#fff' : 'var(--muted)',
-                          border: active ? '1px solid var(--accent)' : '1px solid var(--rule)'
-                        }}
+                        data-active={active}
+                        className="tag-chip tag-chip-interactive px-3.5 py-1.5 rounded-full text-xs"
                       >
-                        #{tag.name} ({tag.count})
+                        <span className="tag-hash">#</span>
+                        <span>{tag.name}</span>
+                        <span className="opacity-75 text-[11px] ml-0.5">({tag.count})</span>
                       </button>
                     )
                   })}
