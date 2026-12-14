@@ -310,6 +310,10 @@ export default function BlogExperience({ siteData, creatorStats }: BlogExperienc
   }, [displayedPosts, viewMode])
 
   const openArticleWithLensDive = (post: BlogPost) => {
+    if (post.externalUrl) {
+      window.open(post.externalUrl, '_blank', 'noopener,noreferrer')
+      return
+    }
     const href = `/post/${encodeURIComponent(post.slug || post.id)}`
     warpRef.current = 1.0
     navigate(href, {
@@ -607,10 +611,12 @@ export default function BlogExperience({ siteData, creatorStats }: BlogExperienc
                         key={post.id}
                         data-post-id={post.id}
                         data-cursor="read"
-                        data-cursor-label="阅 · READ"
+                        data-cursor-label={post.externalUrl ? '原文 · WECHAT' : '阅 · READ'}
                         onMouseEnter={() => {
                           setHoveredId(post.id)
-                          router.prefetch(`/post/${encodeURIComponent(post.slug || post.id)}`)
+                          if (!post.externalUrl) {
+                            router.prefetch(`/post/${encodeURIComponent(post.slug || post.id)}`)
+                          }
                         }}
                         onMouseMove={handleCardMove}
                         onMouseLeave={handleCardLeave}
@@ -648,18 +654,23 @@ export default function BlogExperience({ siteData, creatorStats }: BlogExperienc
                               <time className="font-mono tabular-nums" style={{ color: 'var(--muted)' }}>
                                 {post.date}
                               </time>
-                              {(post.wechatReads || post.originPlatform) && (
+                              {(post.wechatReads || post.originPlatform || post.externalUrl) && (
                                 <>
                                   <span className="opacity-25">·</span>
                                   <span
                                     className="inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-full"
                                     style={{
                                       color: 'var(--accent)',
-                                      border: '1px solid var(--rule)'
+                                      border: '1px solid var(--rule-strong)'
                                     }}
                                   >
-                                    {post.originPlatform ? `${post.originPlatform}首发` : '公众号'}
+                                    {post.externalUrl
+                                      ? '公众号原文'
+                                      : post.originPlatform
+                                        ? `${post.originPlatform}首发`
+                                        : '公众号'}
                                     {post.wechatReads ? ` · ${post.wechatReads >= 1000 ? `${(post.wechatReads / 1000).toFixed(1)}k` : post.wechatReads} 阅读` : ''}
+                                    {post.externalUrl && <ArrowUpRight className="w-3 h-3" />}
                                   </span>
                                 </>
                               )}

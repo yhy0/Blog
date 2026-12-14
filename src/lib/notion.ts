@@ -17,6 +17,7 @@ export interface BlogPost {
   wechatUrl?: string
   wechatReads?: number
   originPlatform?: string
+  externalUrl?: string
 }
 
 export interface NavPage {
@@ -36,6 +37,7 @@ export interface CommentConfig {
   giscusCategoryId: string
   giscusMapping: string
   giscusLang: string
+  giscusHost: string
   walineServerUrl: string
   utterancesRepo: string
   artalkServer: string
@@ -76,6 +78,7 @@ export interface AnalyticsConfig {
   clarityId: string
   umamiId: string
   umamiHost: string
+  cfBeaconToken: string
 }
 
 export interface SiteConfig {
@@ -138,7 +141,8 @@ const DEFAULT_SITE_CONFIG: SiteConfig = {
     googleId: process.env.ANALYTICS_GOOGLE_ID || process.env.NEXT_PUBLIC_ANALYTICS_GOOGLE_ID || '',
     clarityId: process.env.CLARITY_ID || process.env.NEXT_PUBLIC_CLARITY_ID || '',
     umamiId: process.env.UMAMI_ID || process.env.NEXT_PUBLIC_UMAMI_ID || '',
-    umamiHost: process.env.UMAMI_HOST || process.env.NEXT_PUBLIC_UMAMI_HOST || ''
+    umamiHost: process.env.UMAMI_HOST || process.env.NEXT_PUBLIC_UMAMI_HOST || '',
+    cfBeaconToken: process.env.CF_BEACON_TOKEN || process.env.NEXT_PUBLIC_CF_BEACON_TOKEN || process.env.ANALYTICS_CF_TOKEN || ''
   },
   comments: {
     twikooEnvId: process.env.NEXT_PUBLIC_COMMENT_ENV_ID || '',
@@ -149,6 +153,7 @@ const DEFAULT_SITE_CONFIG: SiteConfig = {
     giscusCategoryId: process.env.NEXT_PUBLIC_COMMENT_GISCUS_CATEGORY_ID || '',
     giscusMapping: process.env.NEXT_PUBLIC_COMMENT_GISCUS_MAPPING || 'pathname',
     giscusLang: process.env.NEXT_PUBLIC_COMMENT_GISCUS_LANG || 'zh-CN',
+    giscusHost: process.env.COMMENT_GISCUS_HOST || process.env.NEXT_PUBLIC_COMMENT_GISCUS_HOST || '',
     walineServerUrl: process.env.NEXT_PUBLIC_WALINE_SERVER_URL || '',
     utterancesRepo: process.env.NEXT_PUBLIC_COMMENT_UTTERRANCES_REPO || '',
     artalkServer: process.env.NEXT_PUBLIC_COMMENT_ARTALK_SERVER || '',
@@ -647,7 +652,8 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
         continue
       }
 
-      const isPost = !typeVal || ['post', '文章'].includes(lowerType)
+      const isExternalType = ['external', 'link', 'wechat', '外链', '公众号'].includes(lowerType)
+      const isPost = !typeVal || ['post', '文章'].includes(lowerType) || isExternalType
       if (!isPost) continue
 
       const categoryVal = Array.isArray(props.category)
@@ -686,7 +692,18 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
       const rawOrigin =
         (Array.isArray(props.origin) ? props.origin[0] : props.origin) ||
         (Array.isArray(props['首发']) ? props['首发'][0] : props['首发']) ||
-        (rawWechatUrl ? '公众号' : '')
+        (rawWechatUrl || isExternal ? '公众号' : '')
+
+      const externalFlagVal = String(
+        props.external_only || props.jump_external || props['仅外链'] || props['跳转原文'] || ''
+      ).toLowerCase()
+      const isExternalFlag = ['yes', 'true', '是', '1'].includes(externalFlagVal)
+      const externalUrl =
+        isExternal
+          ? rawSlug
+          : isExternalType || isExternalFlag
+            ? rawWechatUrl || undefined
+            : undefined
 
       posts.push({
         id: cleanId,
@@ -700,9 +717,10 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
         cover: mapNotionImageUrl(val.format?.page_cover, pid),
         type: typeVal || 'Post',
         status: statusVal || 'Published',
-        wechatUrl: rawWechatUrl || undefined,
+        wechatUrl: rawWechatUrl || (externalUrl && externalUrl.includes('mp.weixin.qq.com') ? externalUrl : undefined),
         wechatReads: Number.isFinite(parsedReads) && parsedReads > 0 ? parsedReads : undefined,
-        originPlatform: rawOrigin || undefined
+        originPlatform: rawOrigin || undefined,
+        externalUrl
       })
     }
 
@@ -795,6 +813,14 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
           rawCfg.NEXT_PUBLIC_UMAMI_HOST ||
           process.env.UMAMI_HOST ||
           process.env.NEXT_PUBLIC_UMAMI_HOST ||
+          '',
+        cfBeaconToken:
+          rawCfg.CF_BEACON_TOKEN ||
+          rawCfg.ANALYTICS_CF_TOKEN ||
+          rawCfg.NEXT_PUBLIC_CF_BEACON_TOKEN ||
+          process.env.CF_BEACON_TOKEN ||
+          process.env.ANALYTICS_CF_TOKEN ||
+          process.env.NEXT_PUBLIC_CF_BEACON_TOKEN ||
           ''
       },
       comments: {
@@ -806,6 +832,7 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
         giscusCategoryId: rawCfg.COMMENT_GISCUS_CATEGORY_ID || rawCfg.NEXT_PUBLIC_COMMENT_GISCUS_CATEGORY_ID || process.env.COMMENT_GISCUS_CATEGORY_ID || process.env.NEXT_PUBLIC_COMMENT_GISCUS_CATEGORY_ID || '',
         giscusMapping: rawCfg.COMMENT_GISCUS_MAPPING || rawCfg.NEXT_PUBLIC_COMMENT_GISCUS_MAPPING || process.env.COMMENT_GISCUS_MAPPING || process.env.NEXT_PUBLIC_COMMENT_GISCUS_MAPPING || 'pathname',
         giscusLang: rawCfg.COMMENT_GISCUS_LANG || rawCfg.NEXT_PUBLIC_COMMENT_GISCUS_LANG || process.env.COMMENT_GISCUS_LANG || process.env.NEXT_PUBLIC_COMMENT_GISCUS_LANG || 'zh-CN',
+        giscusHost: rawCfg.COMMENT_GISCUS_HOST || rawCfg.NEXT_PUBLIC_COMMENT_GISCUS_HOST || process.env.COMMENT_GISCUS_HOST || process.env.NEXT_PUBLIC_COMMENT_GISCUS_HOST || '',
         walineServerUrl: rawCfg.COMMENT_WALINE_SERVER_URL || rawCfg.NEXT_PUBLIC_WALINE_SERVER_URL || process.env.NEXT_PUBLIC_WALINE_SERVER_URL || '',
         utterancesRepo: rawCfg.COMMENT_UTTERANCES_REPO || rawCfg.COMMENT_UTTERRANCES_REPO || rawCfg.NEXT_PUBLIC_COMMENT_UTTERANCES_REPO || rawCfg.NEXT_PUBLIC_COMMENT_UTTERRANCES_REPO || process.env.COMMENT_UTTERANCES_REPO || process.env.NEXT_PUBLIC_COMMENT_UTTERANCES_REPO || process.env.NEXT_PUBLIC_COMMENT_UTTERRANCES_REPO || '',
         artalkServer: rawCfg.COMMENT_ARTALK_SERVER || rawCfg.NEXT_PUBLIC_COMMENT_ARTALK_SERVER || process.env.NEXT_PUBLIC_COMMENT_ARTALK_SERVER || '',

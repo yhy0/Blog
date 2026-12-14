@@ -641,6 +641,10 @@ export default function NotionArticleView({
         onOpenPost={(slugOrId) => {
           setAiOpen(false)
           const found = siteData.posts.find((p) => (p.slug || p.id) === slugOrId)
+          if (found?.externalUrl) {
+            window.open(found.externalUrl, '_blank', 'noopener,noreferrer')
+            return
+          }
           navigate(`/post/${encodeURIComponent(slugOrId)}`, {
             title: found?.title,
             subtitle: found?.category,
@@ -687,6 +691,10 @@ export default function NotionArticleView({
                   key={p.id}
                   onClick={() => {
                     setCmdOpen(false)
+                    if (p.externalUrl) {
+                      window.open(p.externalUrl, '_blank', 'noopener,noreferrer')
+                      return
+                    }
                     navigate(`/post/${encodeURIComponent(p.slug || p.id)}`, {
                       title: p.title,
                       subtitle: p.category,

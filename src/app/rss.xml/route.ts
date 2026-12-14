@@ -18,7 +18,7 @@ export async function GET() {
   const items = siteData.posts
     .slice(0, 30)
     .map((post) => {
-      const link = `${siteUrl}/post/${encodeURIComponent(post.slug || post.id)}`
+      const link = post.externalUrl || `${siteUrl}/post/${encodeURIComponent(post.slug || post.id)}`
       const pubDate = new Date(post.timestamp || Date.now()).toUTCString()
       return `    <item>
       <title>${escapeXml(post.title)}</title>

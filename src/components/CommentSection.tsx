@@ -45,8 +45,9 @@ export default function CommentSection({
     el.innerHTML = ''
 
     if (activeProvider === 'giscus') {
+      const giscusOrigin = (comments.giscusHost || 'https://giscus.app').replace(/\/+$/, '')
       const script = document.createElement('script')
-      script.src = 'https://giscus.app/client.js'
+      script.src = `${giscusOrigin}/client.js`
       script.async = true
       script.crossOrigin = 'anonymous'
       script.setAttribute('data-repo', comments.giscusRepo)

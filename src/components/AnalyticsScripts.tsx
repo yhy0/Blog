@@ -11,7 +11,7 @@ interface AnalyticsScriptsProps {
 
 export default function AnalyticsScripts({ analytics }: AnalyticsScriptsProps) {
   const pathname = usePathname()
-  const { baiduId, googleId, clarityId, umamiId, umamiHost } = analytics
+  const { baiduId, googleId, clarityId, umamiId, umamiHost, cfBeaconToken } = analytics
 
   useEffect(() => {
     if (!pathname) return
@@ -87,6 +87,14 @@ export default function AnalyticsScripts({ analytics }: AnalyticsScriptsProps) {
         <Script
           src={umamiHost}
           data-website-id={umamiId}
+          strategy="afterInteractive"
+        />
+      )}
+
+      {cfBeaconToken && (
+        <Script
+          src="https://static.cloudflareinsights.com/beacon.min.js"
+          data-cf-beacon={JSON.stringify({ token: cfBeaconToken })}
           strategy="afterInteractive"
         />
       )}
