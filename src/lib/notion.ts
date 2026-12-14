@@ -46,6 +46,25 @@ export interface WorkItem {
   source: 'notion-db' | 'notion-page'
 }
 
+export type RadarCategory = 'x' | 'incident' | 'paper' | 'other'
+export type RadarPriority = 'high' | 'medium' | 'normal'
+
+export interface RadarSignal {
+  id: string
+  title: string
+  category: RadarCategory
+  categoryLabel: string
+  summary: string
+  comment: string
+  url: string
+  source: string
+  tags: string[]
+  priority: RadarPriority
+  priorityLabel: string
+  date: string
+  timestamp: number
+}
+
 export interface CommentConfig {
   twikooEnvId: string
   twikooCdnUrl: string
@@ -121,6 +140,7 @@ export interface SiteData {
   pages: NavPage[]
   works: WorkItem[]
   worksPageId?: string
+  radarPageId?: string
   categories: { name: string; count: number }[]
   tags: { name: string; count: number }[]
   config: SiteConfig
@@ -488,6 +508,10 @@ const BUILTIN_MENU_SLUGS = new Set([
   'works',
   'projects',
   'portfolio',
+  'radar',
+  'intel',
+  'signal',
+  'signals',
   'search',
   'rss',
   'feed'
@@ -505,6 +529,10 @@ const BUILTIN_MENU_TITLES = new Set([
   '作品集',
   '开源作品',
   '作品陈列',
+  '情报',
+  '情报流',
+  '安全情报',
+  '观澜雷达',
   '搜索',
   '文章',
   '文稿',
@@ -514,6 +542,8 @@ const BUILTIN_MENU_TITLES = new Set([
   'works',
   'projects',
   'portfolio',
+  'radar',
+  'intel',
   'search'
 ])
 
@@ -532,6 +562,7 @@ const WORK_TYPE_NAMES = new Set([
 ])
 
 const WORKS_PAGE_SLUGS = new Set(['works', 'projects', 'portfolio'])
+const RADAR_PAGE_SLUGS = new Set(['radar', 'intel', 'signal', 'signals', 'feed'])
 
 function normalizeGithubUrl(raw: string): string {
   const val = raw.trim()
@@ -645,6 +676,7 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
     const pageItems: { id: string; slug: string; normSlug: string; title: string; type: string; externalUrl?: string }[] = []
     let configPageId: string | null = null
     let worksPageId: string | undefined
+    let radarPageId: string | undefined
 
     for (const pid of pageIds) {
       const val = unwrapValue<any>(findById(blockMap, pid))
@@ -713,6 +745,9 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
       if (['page', '单页'].includes(lowerType)) {
         if (!isExternal && WORKS_PAGE_SLUGS.has(normSlug) && !worksPageId) {
           worksPageId = cleanId
+        }
+        if (!isExternal && RADAR_PAGE_SLUGS.has(normSlug) && !radarPageId) {
+          radarPageId = cleanId
         }
         pageItems.push({
           id: cleanId,
@@ -1067,6 +1102,7 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
       pages,
       works,
       worksPageId,
+      radarPageId,
       categories,
       tags,
       config,
@@ -1466,5 +1502,272 @@ export async function getWorksFromNotionPage(pageId: string): Promise<WorkItem[]
   } catch (err) {
     console.warn('[notion] Failed to read standalone works page:', err)
     return []
+  }
+}
+
+const RADAR_CACHE_TTL_MS = 60 * 1000
+const radarSignalsCache = new Map<
+  string,
+  { data: { signals: RadarSignal[]; source: 'notion' | 'empty'; fetchedAt: string }; expiresAt: number }
+>()
+
+function normalizeRadarCategory(raw: string): { category: RadarCategory; label: string } {
+  const s = raw.trim().toLowerCase()
+  if (/论文|paper|arxiv|学术|research/i.test(s)) {
+    return { category: 'paper', label: raw.trim() || '论文' }
+  }
+  if (/热点|事件|漏洞|预警|cve|0day|incident|alert|breaking|安全事件/i.test(s)) {
+    return { category: 'incident', label: raw.trim() || '热点事件' }
+  }
+  if (/x|twitter|推文|文章|帖子|blog|thread|post|深度/i.test(s)) {
+    return { category: 'x', label: raw.trim() || 'X文章' }
+  }
+  return { category: 'other', label: raw.trim() || '情报' }
+}
+
+function normalizeRadarPriority(raw: string): { priority: RadarPriority; label: string } {
+  const s = raw.trim().toLowerCase()
+  if (/高|p0|critical|urgent|top|high|重要|置顶|精选|★/i.test(s)) {
+    return { priority: 'high', label: /p0/i.test(s) ? 'P0 · 高优' : '高优' }
+  }
+  if (/中|p1|medium|mid|关注/i.test(s)) {
+    return { priority: 'medium', label: /p1/i.test(s) ? 'P1 · 关注' : '关注' }
+  }
+  return { priority: 'normal', label: '常规' }
+}
+
+/**
+ * Reads Grok-bot intelligence signals from a standalone Notion Page (slug = radar / intel / signal
+ * or NOTION_RADAR_PAGE_ID env var), supporting both Inline Database and Simple Table.
+ */
+export async function getRadarSignals(pageId?: string): Promise<{
+  signals: RadarSignal[]
+  source: 'notion' | 'empty'
+  fetchedAt: string
+}> {
+  const targetRaw = (process.env.NOTION_RADAR_PAGE_ID || pageId || '').trim()
+  const fetchedAt = new Date().toISOString()
+  if (!targetRaw) {
+    return { signals: [], source: 'empty', fetchedAt }
+  }
+
+  const cacheKey = targetRaw.replace(/-/g, '')
+  const now = Date.now()
+  const cached = radarSignalsCache.get(cacheKey)
+  if (cached && cached.expiresAt > now) {
+    return cached.data
+  }
+
+  try {
+    const rawRecordMap = await getPageResilient(idToUuid(targetRaw))
+    const recordMap = normalizeRecordMap(rawRecordMap)
+    const blockMap = (recordMap.block || {}) as Record<string, any>
+    const collectionMap = (recordMap.collection || {}) as Record<string, any>
+    const collectionViewMap = (recordMap.collection_view || {}) as Record<string, any>
+    const collectionQuery = (recordMap as any).collection_query || {}
+
+    const signals: RadarSignal[] = []
+
+    // 1) Parse Inline Database (collection_view) or Database Page
+    let colId: string | undefined
+    let viewIds: string[] = []
+    for (const entry of Object.values(blockMap)) {
+      const b = unwrapValue<any>(entry)
+      const cid = b?.collection_id || b?.format?.collection_pointer?.id
+      if ((b?.type === 'collection_view' || b?.type === 'collection_view_page') && cid) {
+        colId = cid
+        viewIds = b.view_ids || []
+        break
+      }
+    }
+    if (!colId && Object.keys(collectionMap).length > 0) {
+      colId = Object.keys(collectionMap)[0]
+    }
+
+    if (colId) {
+      const colEntry = unwrapValue<any>(findById(collectionMap, colId))
+      const schema: Record<string, { name: string; type: string }> = colEntry?.schema || {}
+      const rowIdSet = new Set<string>(
+        extractAllPageIds(collectionQuery, colId, collectionViewMap, viewIds)
+      )
+      const normColId = colId.replace(/-/g, '')
+      for (const [bid, entry] of Object.entries(blockMap)) {
+        const b = unwrapValue<any>(entry)
+        if (b?.type === 'page' && b?.parent_id && String(b.parent_id).replace(/-/g, '') === normColId) {
+          rowIdSet.add(bid)
+        }
+      }
+
+      for (const rid of Array.from(rowIdSet)) {
+        const row = unwrapValue<any>(findById(blockMap, rid))
+        if (!row || row.type !== 'page') continue
+
+        const props: Record<string, any> = {}
+        for (const [k, rawVal] of Object.entries(row.properties || {})) {
+          const s = schema[k]
+          if (!s) continue
+          const name = s.name.toLowerCase().trim()
+          if (s.type === 'date') {
+            props[name] = getDateValue(rawVal as any)?.start_date || ''
+          } else if (s.type === 'select' || s.type === 'multi_select') {
+            const txt = getTextContent(rawVal as any)
+            props[name] = txt ? txt.split(/[,，]/).map((v) => v.trim()).filter(Boolean) : []
+          } else {
+            props[name] = getTextContent(rawVal as any).trim()
+          }
+        }
+
+        const title =
+          props.title ||
+          props.name ||
+          props['标题'] ||
+          props['名称'] ||
+          getTextContent((row.properties?.title || []) as any).trim()
+        if (!title) continue
+
+        const statusVal =
+          (Array.isArray(props.status) ? props.status[0] : props.status) ||
+          (Array.isArray(props['状态']) ? props['状态'][0] : props['状态']) ||
+          ''
+        if (['draft', '草稿', 'hidden', '隐藏', 'archived'].includes(String(statusVal).toLowerCase())) {
+          continue
+        }
+
+        const typeRaw =
+          (Array.isArray(props.type) ? props.type[0] : props.type) ||
+          (Array.isArray(props.category) ? props.category[0] : props.category) ||
+          (Array.isArray(props['类型']) ? props['类型'][0] : props['类型']) ||
+          (Array.isArray(props['分类']) ? props['分类'][0] : props['分类']) ||
+          'X文章'
+        const { category, label: categoryLabel } = normalizeRadarCategory(String(typeRaw))
+
+        const priorityRaw =
+          (Array.isArray(props.priority) ? props.priority[0] : props.priority) ||
+          (Array.isArray(props.level) ? props.level[0] : props.level) ||
+          (Array.isArray(props['重要度']) ? props['重要度'][0] : props['重要度']) ||
+          (Array.isArray(props['优先级']) ? props['优先级'][0] : props['优先级']) ||
+          ''
+        const { priority, label: priorityLabel } = normalizeRadarPriority(String(priorityRaw))
+
+        const rawTags = props.tags ?? props['标签'] ?? []
+        const tags: string[] = Array.isArray(rawTags)
+          ? rawTags
+          : typeof rawTags === 'string' && rawTags
+            ? rawTags.split(/[,，/]/).map((s) => s.trim()).filter(Boolean)
+            : []
+
+        const url = String(
+          props.url ||
+            props.link ||
+            props.source_url ||
+            props['原文链接'] ||
+            props['链接'] ||
+            ''
+        ).trim()
+
+        const source = String(
+          props.source ||
+            props.author ||
+            props['来源'] ||
+            props['作者'] ||
+            ''
+        ).trim()
+
+        const dateStr = String(props.date || props['日期'] || props['时间'] || '').trim()
+        const ts = dateStr ? new Date(dateStr).getTime() : row.created_time || Date.now()
+
+        signals.push({
+          id: rid.replace(/-/g, ''),
+          title: String(title),
+          category,
+          categoryLabel,
+          summary: String(props.summary || props.abstract || props['摘要'] || props['总结'] || ''),
+          comment: String(props.comment || props.note || props.takeaway || props['点评'] || props['简评'] || ''),
+          url: /^https?:\/\//i.test(url) ? url : '',
+          source,
+          tags,
+          priority,
+          priorityLabel,
+          date: dateStr || formatDateYMD(Number.isNaN(ts) ? Date.now() : ts),
+          timestamp: Number.isNaN(ts) ? Date.now() : ts
+        })
+      }
+    }
+
+    // 2) Fallback: parse Simple Table inside the radar page
+    if (signals.length === 0) {
+      for (const entry of Object.values(blockMap)) {
+        const b = unwrapValue<any>(entry)
+        if (!b || b.type !== 'table' || !Array.isArray(b.content) || b.content.length < 2) {
+          continue
+        }
+        const colOrder: string[] = b.format?.table_block_column_order || []
+        const getCells = (rowId: string): string[] => {
+          const rb = unwrapValue<any>(blockMap[rowId])
+          if (!rb?.properties) return []
+          const keys = colOrder.length > 0 ? colOrder : Object.keys(rb.properties)
+          return keys.map((k) => getTextContent(rb.properties[k] || []).trim())
+        }
+        const headers = getCells(b.content[0])
+        const titleIdx = headers.findIndex((h) => /标题|名称|事件|title|name/i.test(h))
+        if (titleIdx === -1) continue
+
+        const typeIdx = headers.findIndex((h) => /类型|分类|type|category/i.test(h))
+        const summaryIdx = headers.findIndex((h) => /摘要|总结|简介|summary|desc/i.test(h))
+        const commentIdx = headers.findIndex((h) => /点评|简评|笔记|comment|note/i.test(h))
+        const urlIdx = headers.findIndex((h) => /原文|链接|url|link/i.test(h))
+        const sourceIdx = headers.findIndex((h) => /来源|作者|source|author/i.test(h))
+        const tagsIdx = headers.findIndex((h) => /标签|tag/i.test(h))
+        const prioIdx = headers.findIndex((h) => /重要|优先|级别|priority|level/i.test(h))
+        const dateIdx = headers.findIndex((h) => /日期|时间|date|time/i.test(h))
+
+        for (let i = 1; i < b.content.length; i++) {
+          const rowId = b.content[i]
+          const cells = getCells(rowId)
+          const title = cells[titleIdx] || ''
+          if (!title) continue
+          const { category, label: categoryLabel } = normalizeRadarCategory(
+            typeIdx >= 0 ? cells[typeIdx] || 'X文章' : 'X文章'
+          )
+          const { priority, label: priorityLabel } = normalizeRadarPriority(
+            prioIdx >= 0 ? cells[prioIdx] || '' : ''
+          )
+          const rawUrl = urlIdx >= 0 ? cells[urlIdx] || '' : ''
+          const rawTags = tagsIdx >= 0 ? cells[tagsIdx] || '' : ''
+          const dateStr = dateIdx >= 0 ? cells[dateIdx] || '' : ''
+          const ts = dateStr ? new Date(dateStr).getTime() : Date.now() - i * 1000
+
+          signals.push({
+            id: rowId.replace(/-/g, ''),
+            title,
+            category,
+            categoryLabel,
+            summary: summaryIdx >= 0 ? cells[summaryIdx] || '' : '',
+            comment: commentIdx >= 0 ? cells[commentIdx] || '' : '',
+            url: /^https?:\/\//i.test(rawUrl) ? rawUrl : '',
+            source: sourceIdx >= 0 ? cells[sourceIdx] || '' : '',
+            tags: rawTags ? rawTags.split(/[,，/]/).map((s) => s.trim()).filter(Boolean) : [],
+            priority,
+            priorityLabel,
+            date: dateStr || formatDateYMD(Number.isNaN(ts) ? Date.now() : ts),
+            timestamp: Number.isNaN(ts) ? Date.now() : ts
+          })
+        }
+        if (signals.length > 0) break
+      }
+    }
+
+    signals.sort((a, b) => b.timestamp - a.timestamp)
+
+    const data = {
+      signals,
+      source: signals.length > 0 ? ('notion' as const) : ('empty' as const),
+      fetchedAt
+    }
+    radarSignalsCache.set(cacheKey, { data, expiresAt: now + RADAR_CACHE_TTL_MS })
+    return data
+  } catch (err) {
+    console.warn('[notion] Failed to fetch radar signals:', err)
+    return { signals: [], source: 'empty', fetchedAt }
   }
 }

@@ -11,6 +11,7 @@ import {
   ExternalLink,
   GitFork,
   Github,
+  Globe,
   Layers,
   Rss,
   Search,
@@ -147,7 +148,7 @@ export default function WorksShowcase({
 
   const siteCfg = siteData.config
   const customNavPages = useMemo(
-    () => (siteCfg.customMenu ? (siteData.pages || []).slice(0, 4) : []),
+    () => (siteCfg.customMenu ? (siteData.pages || []).slice(0, 5) : []),
     [siteData.pages, siteCfg.customMenu]
   )
 
@@ -362,6 +363,14 @@ export default function WorksShowcase({
     })
   }
 
+  const handleOpenRadar = () => {
+    navigate('/radar', {
+      title: '观澜雷达',
+      subtitle: '安全与 AI 情报流',
+      direction: 'shift'
+    })
+  }
+
   const handleOpenNavPage = (pg: NavPage) => {
     if (pg.externalUrl) {
       window.open(pg.externalUrl, '_blank', 'noopener,noreferrer')
@@ -370,6 +379,10 @@ export default function WorksShowcase({
     const norm = (pg.slug || '').replace(/^\/+|\/+$/g, '').toLowerCase()
     if (norm === 'works' || norm === 'projects' || norm === 'portfolio') {
       window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
+    if (norm === 'radar' || norm === 'intel' || norm === 'signal' || norm === 'signals') {
+      handleOpenRadar()
       return
     }
     navigate(`/post/${encodeURIComponent(pg.slug || pg.id)}`, {
@@ -414,6 +427,7 @@ export default function WorksShowcase({
         onLogoClick={handleBackHome}
         onSelectSection={handleSelectSection}
         onOpenWorks={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        onOpenRadar={handleOpenRadar}
         onOpenNavPage={handleOpenNavPage}
         onOpenAi={() => setAiOpen(true)}
         onOpenSearch={() => setCmdOpen(true)}
@@ -794,7 +808,27 @@ export default function WorksShowcase({
                           </Magnetic>
                         )}
 
-                        {work.demoUrl && (
+                        {work.demoUrl && !work.githubUrl && (
+                          <Magnetic strength={0.2} maxOffset={5}>
+                            <a
+                              href={work.demoUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              data-cursor="action"
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-print font-semibold tracking-wider transition hover:opacity-90"
+                              style={{
+                                backgroundColor: 'var(--accent)',
+                                color: isDusk ? '#14110e' : '#ffffff'
+                              }}
+                            >
+                              <Globe className="w-3.5 h-3.5" />
+                              <span>访问站点</span>
+                              <ArrowUpRight className="w-3.5 h-3.5" />
+                            </a>
+                          </Magnetic>
+                        )}
+
+                        {work.demoUrl && work.githubUrl && (
                           <a
                             href={work.demoUrl}
                             target="_blank"
@@ -1090,6 +1124,13 @@ export default function WorksShowcase({
                               />
                               <span className="truncate">{work.language}</span>
                             </span>
+                          ) : work.demoUrl ? (
+                            <span className="inline-flex items-center gap-1 opacity-80 truncate">
+                              <Globe className="w-3 h-3 shrink-0" style={{ color: 'var(--accent)' }} />
+                              <span className="truncate">
+                                {work.demoUrl.replace(/^https?:\/\//i, '').replace(/\/.*$/, '')}
+                              </span>
+                            </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 opacity-75">
                               <Code2 className="w-3 h-3" />
@@ -1117,7 +1158,24 @@ export default function WorksShowcase({
                               <BookOpen className="w-3.5 h-3.5" />
                             </button>
                           )}
-                          {work.demoUrl && (
+                          {work.demoUrl && !work.githubUrl && (
+                            <a
+                              href={work.demoUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              data-cursor="action"
+                              title="访问在线站点"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                              style={{
+                                border: '1px solid var(--rule-strong)',
+                                color: 'var(--ink-strong)'
+                              }}
+                            >
+                              <Globe className="w-3 h-3" />
+                              <ArrowUpRight className="w-3 h-3" />
+                            </a>
+                          )}
+                          {work.demoUrl && work.githubUrl && (
                             <a
                               href={work.demoUrl}
                               target="_blank"

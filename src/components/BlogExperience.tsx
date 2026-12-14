@@ -17,6 +17,7 @@ import PrecisionCursor from './PrecisionCursor'
 import VernierRail from './VernierRail'
 import TelemetryDivider from './TelemetryDivider'
 import CreatorHub from './CreatorHub'
+import RadarTicker from './RadarTicker'
 import ScrambleText from './ScrambleText'
 import Magnetic from './Magnetic'
 import SwordSlogan from './SwordSlogan'
@@ -24,12 +25,13 @@ import AiOracleModal from './AiOracleModal'
 import SiteHeader, { type NavSection } from './SiteHeader'
 import { useRouteTransition } from './RouteTransitionProvider'
 import { soundscape } from '@/lib/soundscape'
-import type { BlogPost, NavPage, SiteData } from '@/lib/notion'
+import type { BlogPost, NavPage, RadarSignal, SiteData } from '@/lib/notion'
 import type { CreatorStats } from '@/lib/creatorStats'
 
 interface BlogExperienceProps {
   siteData: SiteData
   creatorStats: CreatorStats
+  radarSignals?: RadarSignal[]
 }
 
 type ArchiveView = NavSection
@@ -61,7 +63,11 @@ const HERO_LAYOUT: Record<
 
 const PAGE_SIZE = 10
 
-export default function BlogExperience({ siteData, creatorStats }: BlogExperienceProps) {
+export default function BlogExperience({
+  siteData,
+  creatorStats,
+  radarSignals = []
+}: BlogExperienceProps) {
   const router = useRouter()
   const { navigate, isTransitioning } = useRouteTransition()
   const progressRef = useRef(0)
@@ -100,7 +106,7 @@ export default function BlogExperience({ siteData, creatorStats }: BlogExperienc
 
   const siteCfg = siteData.config
   const customNavPages = useMemo(
-    () => (siteCfg.customMenu ? (siteData.pages || []).slice(0, 4) : []),
+    () => (siteCfg.customMenu ? (siteData.pages || []).slice(0, 5) : []),
     [siteData.pages, siteCfg.customMenu]
   )
   const heroGreeting = useMemo(() => {
@@ -332,6 +338,15 @@ export default function BlogExperience({ siteData, creatorStats }: BlogExperienc
     })
   }
 
+  const openRadarFeed = () => {
+    warpRef.current = 1.0
+    navigate('/radar', {
+      title: '观澜雷达 · 情报流',
+      subtitle: 'GROK SIGNAL RADAR',
+      direction: 'push-in'
+    })
+  }
+
   const openCustomNavPage = (pg: NavPage) => {
     if (pg.externalUrl) {
       window.open(pg.externalUrl, '_blank', 'noopener,noreferrer')
@@ -340,6 +355,10 @@ export default function BlogExperience({ siteData, creatorStats }: BlogExperienc
     const norm = (pg.slug || '').replace(/^\/+|\/+$/g, '').toLowerCase()
     if (norm === 'works' || norm === 'projects' || norm === 'portfolio') {
       openWorksShowcase()
+      return
+    }
+    if (norm === 'radar' || norm === 'intel' || norm === 'signal' || norm === 'signals') {
+      openRadarFeed()
       return
     }
     warpRef.current = 1.0
@@ -405,6 +424,7 @@ export default function BlogExperience({ siteData, creatorStats }: BlogExperienc
         onLogoClick={() => lenisRef.current?.scrollTo(0, { duration: 1.35 })}
         onSelectSection={jumpToArchiveView}
         onOpenWorks={openWorksShowcase}
+        onOpenRadar={openRadarFeed}
         onOpenNavPage={openCustomNavPage}
         onOpenAi={() => setAiOpen(true)}
         onOpenSearch={() => setCmdOpen(true)}
@@ -533,14 +553,17 @@ export default function BlogExperience({ siteData, creatorStats }: BlogExperienc
         />
 
         {viewMode === 'posts' && (
-          <CreatorHub
-            stats={creatorStats}
-            config={siteCfg}
-            mood={mood}
-            sitePv={siteViews.pv}
-            siteUv={siteViews.uv}
-            totalPosts={siteData.totalCount}
-          />
+          <>
+            <CreatorHub
+              stats={creatorStats}
+              config={siteCfg}
+              mood={mood}
+              sitePv={siteViews.pv}
+              siteUv={siteViews.uv}
+              totalPosts={siteData.totalCount}
+            />
+            <RadarTicker signals={radarSignals} mood={mood} />
+          </>
         )}
 
         <section ref={archiveRef} className="max-w-6xl mx-auto px-4 sm:px-8 pb-28">

@@ -112,7 +112,7 @@ export default function NotionArticleView({
 
   const siteCfg = siteData.config
   const customNavPages = useMemo(
-    () => (siteCfg.customMenu ? (siteData.pages || []).slice(0, 4) : []),
+    () => (siteCfg.customMenu ? (siteData.pages || []).slice(0, 5) : []),
     [siteData.pages, siteCfg.customMenu]
   )
 
@@ -259,6 +259,14 @@ export default function NotionArticleView({
     })
   }
 
+  const handleOpenRadar = () => {
+    navigate('/radar', {
+      title: '观澜雷达 · 情报流',
+      subtitle: 'GROK SIGNAL RADAR',
+      direction: 'shift'
+    })
+  }
+
   const handleOpenNavPage = (pg: NavPage) => {
     if (pg.externalUrl) {
       window.open(pg.externalUrl, '_blank', 'noopener,noreferrer')
@@ -267,6 +275,10 @@ export default function NotionArticleView({
     const norm = (pg.slug || '').replace(/^\/+|\/+$/g, '').toLowerCase()
     if (norm === 'works' || norm === 'projects' || norm === 'portfolio') {
       handleOpenWorks()
+      return
+    }
+    if (norm === 'radar' || norm === 'intel' || norm === 'signal' || norm === 'signals') {
+      handleOpenRadar()
       return
     }
     navigate(`/post/${encodeURIComponent(pg.slug || pg.id)}`, {
@@ -331,6 +343,7 @@ export default function NotionArticleView({
         onLogoClick={handleBackHome}
         onSelectSection={handleSelectSection}
         onOpenWorks={handleOpenWorks}
+        onOpenRadar={handleOpenRadar}
         onOpenNavPage={handleOpenNavPage}
         onOpenAi={() => setAiOpen(true)}
         onOpenSearch={() => setCmdOpen(true)}

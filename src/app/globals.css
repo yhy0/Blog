@@ -772,6 +772,59 @@ html[data-realm-slash='active']::view-transition-new(root) {
   animation: scrollPulseLine 2.1s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
+/* =========================================================
+   Signal Radar Sweep, Beacon Pulse & Ticker Animations
+   ========================================================= */
+@keyframes radarSweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.radar-sweep {
+  transform-origin: center;
+  animation: radarSweep 8.5s linear infinite;
+}
+
+@keyframes radarPulseRing {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.72;
+  }
+  70% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+.radar-pulse-ring {
+  animation: radarPulseRing 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes tickerSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+    filter: blur(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+.ticker-slide-in {
+  animation: tickerSlideIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .kinetic-card,
   .cinema-enter,
@@ -780,7 +833,10 @@ html[data-realm-slash='active']::view-transition-new(root) {
   .cinema-enter-3,
   .article-dolly-in,
   .toc-dolly-in,
-  .scene-dolly-in {
+  .scene-dolly-in,
+  .radar-sweep,
+  .radar-pulse-ring,
+  .ticker-slide-in {
     animation: none !important;
     transition: none !important;
     opacity: 1 !important;

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { BrainCircuit, Github, Search, Volume2, VolumeX } from 'lucide-react'
+import { ArrowUpRight, BrainCircuit, Github, Search, Volume2, VolumeX } from 'lucide-react'
 import type { WorldMood } from './CinemaWorld'
 import SwordLogo from './SwordLogo'
 import Magnetic from './Magnetic'
@@ -59,11 +59,13 @@ interface SiteHeaderProps {
   customNavPages: NavPage[]
   activeSection?: NavSection | null
   activeWorks?: boolean
+  activeRadar?: boolean
   activeSlug?: string | null
   elevated?: boolean
   onLogoClick: () => void
   onSelectSection: (section: NavSection) => void
   onOpenWorks?: () => void
+  onOpenRadar?: () => void
   onOpenNavPage: (page: NavPage) => void
   onOpenAi: () => void
   onOpenSearch: () => void
@@ -76,11 +78,13 @@ export default function SiteHeader({
   customNavPages,
   activeSection = null,
   activeWorks = false,
+  activeRadar = false,
   activeSlug = null,
   elevated = false,
   onLogoClick,
   onSelectSection,
   onOpenWorks,
+  onOpenRadar,
   onOpenNavPage,
   onOpenAi,
   onOpenSearch
@@ -247,7 +251,43 @@ export default function SiteHeader({
               >
                 作品
               </button>
+              <button
+                onMouseEnter={() => router.prefetch('/radar')}
+                onClick={() => {
+                  setAmbientOpen(false)
+                  if (onOpenRadar) onOpenRadar()
+                  else router.push('/radar')
+                }}
+                data-active={activeRadar}
+                className="nav-tab text-xs py-1 whitespace-nowrap inline-flex items-center gap-1.5"
+              >
+                <span
+                  className="w-1.5 h-1.5 rounded-full"
+                  style={{
+                    backgroundColor: 'var(--accent)',
+                    boxShadow: '0 0 6px var(--accent)'
+                  }}
+                  aria-hidden="true"
+                />
+                <span>情报</span>
+              </button>
               {customNavPages.map((pg) => {
+                if (pg.externalUrl) {
+                  return (
+                    <a
+                      key={pg.id}
+                      href={pg.externalUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => setAmbientOpen(false)}
+                      data-cursor="action"
+                      className="nav-tab text-xs py-1 whitespace-nowrap hidden md:inline-flex items-center gap-0.5"
+                    >
+                      <span>{pg.title}</span>
+                      <ArrowUpRight className="w-3 h-3 opacity-65" />
+                    </a>
+                  )
+                }
                 const pgSlug = (pg.slug || '').replace(/^\/+|\/+$/g, '').toLowerCase()
                 const isCurrentPage =
                   !!normalizedActiveSlug &&
@@ -256,9 +296,7 @@ export default function SiteHeader({
                   <button
                     key={pg.id}
                     onMouseEnter={() => {
-                      if (!pg.externalUrl) {
-                        router.prefetch(`/post/${encodeURIComponent(pg.slug || pg.id)}`)
-                      }
+                      router.prefetch(`/post/${encodeURIComponent(pg.slug || pg.id)}`)
                     }}
                     onClick={() => {
                       setAmbientOpen(false)
