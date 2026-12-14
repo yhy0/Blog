@@ -55,10 +55,19 @@ export interface WechatSnapshot {
   articleCount: number
 }
 
+export interface CloudflareAnalyticsSnapshot {
+  ok: boolean
+  pageViews: number
+  visits: number
+  days: number
+  host: string
+}
+
 export interface CreatorStats {
   github: GitHubSnapshot
   x: XSnapshot
   wechat: WechatSnapshot
+  cloudflare: CloudflareAnalyticsSnapshot
   sitePvBase: number
   fetchedAt: string
 }
@@ -323,20 +332,98 @@ async function fetchXSnapshot(social: SocialConfig): Promise<XSnapshot> {
   }
 }
 
+async function fetchCloudflareAnalytics(siteLink?: string): Promise<CloudflareAnalyticsSnapshot> {
+  const token = (process.env.CF_API_TOKEN || '').trim()
+  const accountId = (process.env.CF_ACCOUNT_ID || '').trim()
+  const days = 30
+  let host = (process.env.CF_HOST || '').trim()
+  if (!host && siteLink) {
+    try {
+      host = new URL(siteLink).hostname
+    } catch {
+      host = ''
+    }
+  }
+
+  const empty: CloudflareAnalyticsSnapshot = {
+    ok: false,
+    pageViews: 0,
+    visits: 0,
+    days,
+    host
+  }
+
+  if (!token || !accountId) {
+    return empty
+  }
+
+  const endDate = new Date()
+  const startDate = new Date(endDate.getTime() - (days - 1) * 24 * 60 * 60 * 1000)
+  const start = startDate.toISOString().slice(0, 10)
+  const end = endDate.toISOString().slice(0, 10)
+
+  const filterExpr = host
+    ? 'date_geq: $start, date_leq: $end, requestHost: $host'
+    : 'date_geq: $start, date_leq: $end'
+  const query = host
+    ? `query ($account: String!, $start: Date!, $end: Date!, $host: String!) { viewer { accounts(filter: { accountTag: $account }) { rumPageloadEventsAdaptiveGroups(limit: 100, filter: { ${filterExpr} }) { count sum { visits } } } } }`
+    : `query ($account: String!, $start: Date!, $end: Date!) { viewer { accounts(filter: { accountTag: $account }) { rumPageloadEventsAdaptiveGroups(limit: 100, filter: { ${filterExpr} }) { count sum { visits } } } } }`
+
+  try {
+    const res = await fetch('https://api.cloudflare.com/client/v4/graphql', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        query,
+        variables: host ? { account: accountId, start, end, host } : { account: accountId, start, end }
+      }),
+      next: { revalidate: 900 }
+    })
+
+    if (!res.ok) return empty
+    const json = await res.json()
+    const groups = json?.data?.viewer?.accounts?.[0]?.rumPageloadEventsAdaptiveGroups
+    if (!Array.isArray(groups)) return empty
+
+    let pageViews = 0
+    let visits = 0
+    for (const g of groups) {
+      pageViews += Number(g?.count || 0)
+      visits += Number(g?.sum?.visits || 0)
+    }
+
+    return {
+      ok: true,
+      pageViews,
+      visits,
+      days,
+      host
+    }
+  } catch (err) {
+    console.warn('[creatorStats] Cloudflare Web Analytics fetch failed:', err)
+    return empty
+  }
+}
+
 export async function getCreatorStats(
   social: SocialConfig,
-  posts: BlogPost[]
+  posts: BlogPost[],
+  siteLink?: string
 ): Promise<CreatorStats> {
-  const cacheKey = `${social.githubUsername}|${social.xHandle}|${social.wechatFans}|${posts.length}`
+  const cacheKey = `${social.githubUsername}|${social.xHandle}|${social.wechatFans}|${posts.length}|${siteLink || ''}`
   const now = Date.now()
   const cached = statsCache.get(cacheKey)
   if (cached && cached.expiresAt > now) {
     return cached.data
   }
 
-  const [github, x] = await Promise.all([
+  const [github, x, cloudflare] = await Promise.all([
     fetchGitHubSnapshot(social.githubUsername),
-    fetchXSnapshot(social)
+    fetchXSnapshot(social),
+    fetchCloudflareAnalytics(siteLink || process.env.NEXT_PUBLIC_LINK || '')
   ])
 
   let articleReadsSum = 0
@@ -364,6 +451,7 @@ export async function getCreatorStats(
       totalReads,
       articleCount
     },
+    cloudflare,
     sitePvBase: social.sitePvBase,
     fetchedAt: new Date().toISOString()
   }

@@ -6,6 +6,10 @@ export const revalidate = 60
 
 export default async function HomePage() {
   const siteData = await getSiteData()
-  const creatorStats = await getCreatorStats(siteData.config.social, siteData.posts)
+  const creatorStats = await getCreatorStats(
+    siteData.config.social,
+    siteData.posts,
+    siteData.config.link
+  )
   return <BlogExperience siteData={siteData} creatorStats={creatorStats} />
 }

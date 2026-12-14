@@ -90,8 +90,9 @@ export default function CreatorHub({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [qrOpen])
 
-  const { github, x, wechat, sitePvBase } = stats
-  const totalSitePv = sitePv + sitePvBase
+  const { github, x, wechat, cloudflare, sitePvBase } = stats
+  const liveSitePv = cloudflare?.ok ? Math.max(sitePv, cloudflare.pageViews) : sitePv
+  const totalSitePv = liveSitePv + sitePvBase
   const combinedReads = totalSitePv + wechat.totalReads
   const avatarSrc = config.avatar || github.avatarUrl || ''
 
@@ -278,11 +279,13 @@ export default function CreatorHub({
               {combinedReads > 0 ? formatCompact(combinedReads) : 'LIVE'}
             </div>
             <div className="mt-1.5 text-[11px] font-mono opacity-75 truncate" style={{ color: 'var(--muted)' }}>
-              {siteUv > 0
-                ? `本站 ${formatCompact(totalSitePv)} PV · ${formatCompact(siteUv)} UV`
-                : wechat.totalReads > 0
-                  ? `含公众号累计 ${formatCompact(wechat.totalReads)} 阅读`
-                  : '实时访问统计已就绪'}
+              {cloudflare?.ok
+                ? `CF 近${cloudflare.days}天 ${formatCompact(cloudflare.pageViews)} PV · ${formatCompact(cloudflare.visits)} 访客`
+                : siteUv > 0
+                  ? `本站 ${formatCompact(totalSitePv)} PV · ${formatCompact(siteUv)} UV`
+                  : wechat.totalReads > 0
+                    ? `含公众号累计 ${formatCompact(wechat.totalReads)} 阅读`
+                    : '实时访问统计已就绪'}
             </div>
           </div>
         </div>
