@@ -248,14 +248,44 @@ async function fetchGitHubSnapshot(username: string): Promise<GitHubSnapshot> {
         topics: Array.isArray(r.topics) ? r.topics.slice(0, 3) : []
       }))
 
-    const recentActivity: GitHubActivity[] = []
+    const rawMatchedEvents: { ev: any; activity: GitHubActivity }[] = []
     if (Array.isArray(eventsJson)) {
       for (const ev of eventsJson) {
         const formatted = formatGitHubEvent(ev)
-        if (formatted) recentActivity.push(formatted)
-        if (recentActivity.length >= 6) break
+        if (formatted) rawMatchedEvents.push({ ev, activity: formatted })
+        if (rawMatchedEvents.length >= 6) break
       }
     }
+
+    // GitHub public events API often omits payload.commits on PushEvent; enrich from head commit SHA
+    await Promise.all(
+      rawMatchedEvents.map(async ({ ev, activity }) => {
+        if (ev?.type !== 'PushEvent') return
+        const hasMsg =
+          Array.isArray(ev?.payload?.commits) &&
+          ev.payload.commits.length > 0 &&
+          Boolean(ev.payload.commits[0]?.message)
+        const headSha = ev?.payload?.head
+        if (hasMsg || !headSha || !activity.repo) return
+        try {
+          const cRes = await fetch(
+            `https://api.github.com/repos/${activity.repo}/commits/${encodeURIComponent(headSha)}`,
+            { headers, next: { revalidate: 1800 } }
+          )
+          if (!cRes.ok) return
+          const cJson = await cRes.json()
+          const msg = String(cJson?.commit?.message || '').split('\n')[0].trim()
+          if (msg) {
+            activity.summary = msg
+            activity.repoUrl = `https://github.com/${activity.repo}/commit/${headSha}`
+          }
+        } catch {
+          // keep fallback summary
+        }
+      })
+    )
+
+    const recentActivity = rawMatchedEvents.map((item) => item.activity)
 
     return {
       username: cleanUser,
@@ -362,14 +392,22 @@ async function fetchCloudflareAnalytics(siteLink?: string): Promise<CloudflareAn
   const start = startDate.toISOString().slice(0, 10)
   const end = endDate.toISOString().slice(0, 10)
 
-  const filterExpr = host
-    ? 'date_geq: $start, date_leq: $end, requestHost: $host'
-    : 'date_geq: $start, date_leq: $end'
-  const query = host
-    ? `query ($account: String!, $start: Date!, $end: Date!, $host: String!) { viewer { accounts(filter: { accountTag: $account }) { rumPageloadEventsAdaptiveGroups(limit: 100, filter: { ${filterExpr} }) { count sum { visits } } } } }`
-    : `query ($account: String!, $start: Date!, $end: Date!) { viewer { accounts(filter: { accountTag: $account }) { rumPageloadEventsAdaptiveGroups(limit: 100, filter: { ${filterExpr} }) { count sum { visits } } } } }`
+  const hostCandidates = host
+    ? Array.from(
+        new Set([
+          host,
+          host.replace(/^www\./, ''),
+          host.startsWith('www.') ? host : `www.${host}`
+        ])
+      )
+    : []
 
-  try {
+  const runQuery = async (hosts: string[]) => {
+    const useHosts = hosts.length > 0
+    const query = useHosts
+      ? `query ($account: String!, $start: Date!, $end: Date!, $hosts: [String!]) { viewer { accounts(filter: { accountTag: $account }) { rumPageloadEventsAdaptiveGroups(limit: 100, filter: { date_geq: $start, date_leq: $end, requestHost_in: $hosts }) { count sum { visits } } } } }`
+      : `query ($account: String!, $start: Date!, $end: Date!) { viewer { accounts(filter: { accountTag: $account }) { rumPageloadEventsAdaptiveGroups(limit: 100, filter: { date_geq: $start, date_leq: $end }) { count sum { visits } } } } }`
+
     const res = await fetch('https://api.cloudflare.com/client/v4/graphql', {
       method: 'POST',
       headers: {
@@ -378,15 +416,17 @@ async function fetchCloudflareAnalytics(siteLink?: string): Promise<CloudflareAn
       },
       body: JSON.stringify({
         query,
-        variables: host ? { account: accountId, start, end, host } : { account: accountId, start, end }
+        variables: useHosts
+          ? { account: accountId, start, end, hosts }
+          : { account: accountId, start, end }
       }),
       next: { revalidate: 900 }
     })
 
-    if (!res.ok) return empty
+    if (!res.ok) return null
     const json = await res.json()
     const groups = json?.data?.viewer?.accounts?.[0]?.rumPageloadEventsAdaptiveGroups
-    if (!Array.isArray(groups)) return empty
+    if (!Array.isArray(groups)) return null
 
     let pageViews = 0
     let visits = 0
@@ -394,11 +434,26 @@ async function fetchCloudflareAnalytics(siteLink?: string): Promise<CloudflareAn
       pageViews += Number(g?.count || 0)
       visits += Number(g?.sum?.visits || 0)
     }
+    return { pageViews, visits }
+  }
+
+  try {
+    let result = await runQuery(hostCandidates)
+    if (hostCandidates.length > 0 && (!result || (result.pageViews === 0 && result.visits === 0))) {
+      const fallbackRes = await runQuery([])
+      if (fallbackRes && (fallbackRes.pageViews > 0 || fallbackRes.visits > 0)) {
+        result = fallbackRes
+      }
+    }
+
+    if (!result || (result.pageViews === 0 && result.visits === 0)) {
+      return empty
+    }
 
     return {
       ok: true,
-      pageViews,
-      visits,
+      pageViews: result.pageViews,
+      visits: result.visits,
       days,
       host
     }

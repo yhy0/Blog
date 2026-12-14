@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
-import { MessageSquare } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowUpRight, MessageSquare } from 'lucide-react'
 import type { CommentConfig } from '@/lib/notion'
 import type { WorldMood } from './CinemaWorld'
 
@@ -12,6 +12,13 @@ interface CommentSectionProps {
   pageTitle: string
 }
 
+function normalizeOrigin(raw: string): string {
+  const trimmed = (raw || '').trim().replace(/\/+$/, '')
+  if (!trimmed) return 'https://giscus.app'
+  if (/^https?:\/\//i.test(trimmed)) return trimmed
+  return `https://${trimmed}`
+}
+
 export default function CommentSection({
   comments,
   mood,
@@ -20,6 +27,7 @@ export default function CommentSection({
 }: CommentSectionProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const isDark = mood === 'dusk'
+  const [giscusState, setGiscusState] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle')
 
   const activeProvider = comments.twikooEnvId
     ? 'twikoo'
@@ -39,13 +47,30 @@ export default function CommentSection({
                   ? 'cusdis'
                   : null
 
+  const giscusOrigin = normalizeOrigin(comments.giscusHost)
+
   useEffect(() => {
     const el = containerRef.current
     if (!el || !activeProvider) return
     el.innerHTML = ''
 
     if (activeProvider === 'giscus') {
-      const giscusOrigin = (comments.giscusHost || 'https://giscus.app').replace(/\/+$/, '')
+      setGiscusState('loading')
+      let settled = false
+
+      const onMessage = (event: MessageEvent) => {
+        if (event.origin !== giscusOrigin && event.origin !== 'https://giscus.app') return
+        if (event.data && typeof event.data === 'object' && 'giscus' in event.data) {
+          settled = true
+          setGiscusState('ready')
+        }
+      }
+      window.addEventListener('message', onMessage)
+
+      const timer = window.setTimeout(() => {
+        if (!settled) setGiscusState('failed')
+      }, 9000)
+
       const script = document.createElement('script')
       script.src = `${giscusOrigin}/client.js`
       script.async = true
@@ -63,9 +88,16 @@ export default function CommentSection({
       script.setAttribute('data-input-position', 'bottom')
       script.setAttribute('data-theme', isDark ? 'transparent_dark' : 'light')
       script.setAttribute('data-lang', comments.giscusLang || 'zh-CN')
-      script.setAttribute('data-loading', 'lazy')
+      script.onerror = () => {
+        settled = true
+        setGiscusState('failed')
+      }
       el.appendChild(script)
-      return
+
+      return () => {
+        window.removeEventListener('message', onMessage)
+        window.clearTimeout(timer)
+      }
     }
 
     if (activeProvider === 'utterances') {
@@ -262,7 +294,7 @@ export default function CommentSection({
       script.defer = true
       el.appendChild(script)
     }
-  }, [activeProvider, comments, isDark, pageId, pageTitle])
+  }, [activeProvider, comments, giscusOrigin, isDark, pageId, pageTitle])
 
   const loadedCount = comments.loadedNotionConfigKeys?.length ?? 0
 
@@ -293,7 +325,35 @@ export default function CommentSection({
       </div>
 
       {activeProvider ? (
-        <div ref={containerRef} className="min-h-[120px]" />
+        <>
+          <div ref={containerRef} className="min-h-[120px]" />
+          {activeProvider === 'giscus' && giscusState === 'failed' && (
+            <div
+              className="mt-3 rounded-2xl p-4 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              style={{
+                border: '1px dashed var(--rule-strong)',
+                color: 'var(--muted)'
+              }}
+            >
+              <span>
+                评论组件（<code className="font-mono">{giscusOrigin}</code>）暂时无法连接或被拦截，你也可以直接前往 GitHub Discussions 留言。
+              </span>
+              <a
+                href={`https://github.com/${comments.giscusRepo}/discussions`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full font-print font-semibold shrink-0 transition hover:opacity-85"
+                style={{
+                  border: '1px solid var(--rule-strong)',
+                  color: 'var(--accent)'
+                }}
+              >
+                前往 Discussions
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          )}
+        </>
       ) : (
         <div
           className="rounded-2xl p-5 text-xs leading-relaxed space-y-1.5"
