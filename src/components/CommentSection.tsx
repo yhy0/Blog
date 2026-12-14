@@ -15,8 +15,12 @@ interface CommentSectionProps {
 function normalizeOrigin(raw: string): string {
   const trimmed = (raw || '').trim().replace(/\/+$/, '')
   if (!trimmed) return 'https://giscus.app'
-  if (/^https?:\/\//i.test(trimmed)) return trimmed
-  return `https://${trimmed}`
+  const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+  try {
+    return new URL(withProto).origin
+  } catch {
+    return withProto.replace(/\/client\.js$/i, '')
+  }
 }
 
 export default function CommentSection({
