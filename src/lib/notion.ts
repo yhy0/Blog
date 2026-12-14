@@ -185,19 +185,54 @@ const postRecordInFlight = new Map<
   Promise<{ recordMap: ExtendedRecordMap | null; post: BlogPost | null; error?: string }>
 >()
 
+function createNotionClient(options?: { anonymous?: boolean; apiBaseUrl?: string }): NotionAPI {
+  const baseUrl = (
+    options?.apiBaseUrl ||
+    process.env.API_BASE_URL ||
+    process.env.NOTION_API_BASE_URL ||
+    'https://www.notion.so/api/v3'
+  ).trim()
+
+  return new NotionAPI({
+    apiBaseUrl: baseUrl,
+    activeUser: options?.anonymous ? undefined : process.env.NOTION_ACTIVE_USER || undefined,
+    authToken: options?.anonymous ? undefined : process.env.NOTION_TOKEN_V2 || undefined,
+    userTimeZone: 'Asia/Shanghai',
+    ofetchOptions: {
+      retry: 1,
+      headers: {
+        'user-agent':
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        accept: 'application/json, text/plain, */*',
+        'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8'
+      }
+    }
+  })
+}
+
 export function getNotionClient(): NotionAPI {
   if (!cachedClient) {
-    cachedClient = new NotionAPI({
-      apiBaseUrl: process.env.NOTION_API_BASE_URL || 'https://www.notion.so/api/v3',
-      activeUser: process.env.NOTION_ACTIVE_USER || undefined,
-      authToken: process.env.NOTION_TOKEN_V2 || undefined,
-      userTimeZone: 'Asia/Shanghai',
-      ofetchOptions: {
-        retry: 1
-      }
-    })
+    cachedClient = createNotionClient()
   }
   return cachedClient
+}
+
+async function getPageResilient(pageId: string): Promise<ExtendedRecordMap> {
+  const primary = getNotionClient()
+  try {
+    return await primary.getPage(pageId)
+  } catch (err: any) {
+    const msg = String(err?.message || err || '')
+    const is403 = msg.includes('403') || err?.statusCode === 403 || err?.status === 403
+    if (is403 && (process.env.NOTION_TOKEN_V2 || process.env.NOTION_ACTIVE_USER)) {
+      console.warn('[notion] 403 with authToken; retrying anonymously for public page...')
+      const anonClient = createNotionClient({ anonymous: true })
+      const res = await anonClient.getPage(pageId)
+      cachedClient = anonClient
+      return res
+    }
+    throw err
+  }
 }
 
 function unwrapValue<T = any>(entry: any): T | undefined {
@@ -317,7 +352,7 @@ async function fetchNotionConfigMap(
 ): Promise<Record<string, string>> {
   const result: Record<string, string> = {}
   try {
-    const cfgRecordMap = await notion.getPage(idToUuid(configPageId))
+    const cfgRecordMap = await getPageResilient(idToUuid(configPageId))
     const blockMap = cfgRecordMap.block || {}
     const collectionMap = cfgRecordMap.collection || {}
     const collectionViewMap = cfgRecordMap.collection_view || {}
@@ -487,7 +522,7 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
   const notion = getNotionClient()
 
   try {
-    const recordMap = await notion.getPage(pageId)
+    const recordMap = await getPageResilient(pageId)
     const blockMap = recordMap.block || {}
     const collectionMap = recordMap.collection || {}
     const collectionViewMap = recordMap.collection_view || {}
@@ -992,7 +1027,7 @@ async function fetchPostRecordMapUncached(
   const notion = getNotionClient()
 
   try {
-    const rawRecordMap = await notion.getPage(idToUuid(targetId))
+    const rawRecordMap = await getPageResilient(idToUuid(targetId))
     const recordMap = normalizeRecordMap(rawRecordMap)
     return {
       recordMap,
