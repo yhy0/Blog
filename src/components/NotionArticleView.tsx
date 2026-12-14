@@ -251,9 +251,22 @@ export default function NotionArticleView({
     })
   }
 
+  const handleOpenWorks = () => {
+    navigate('/works', {
+      title: '开源作品陈列柜',
+      subtitle: 'WORKS SHOWCASE',
+      direction: 'shift'
+    })
+  }
+
   const handleOpenNavPage = (pg: NavPage) => {
     if (pg.externalUrl) {
       window.open(pg.externalUrl, '_blank', 'noopener,noreferrer')
+      return
+    }
+    const norm = (pg.slug || '').replace(/^\/+|\/+$/g, '').toLowerCase()
+    if (norm === 'works' || norm === 'projects' || norm === 'portfolio') {
+      handleOpenWorks()
       return
     }
     navigate(`/post/${encodeURIComponent(pg.slug || pg.id)}`, {
@@ -317,6 +330,7 @@ export default function NotionArticleView({
         elevated={true}
         onLogoClick={handleBackHome}
         onSelectSection={handleSelectSection}
+        onOpenWorks={handleOpenWorks}
         onOpenNavPage={handleOpenNavPage}
         onOpenAi={() => setAiOpen(true)}
         onOpenSearch={() => setCmdOpen(true)}

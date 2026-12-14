@@ -323,9 +323,23 @@ export default function BlogExperience({ siteData, creatorStats }: BlogExperienc
     })
   }
 
+  const openWorksShowcase = () => {
+    warpRef.current = 1.0
+    navigate('/works', {
+      title: '开源作品陈列柜',
+      subtitle: 'WORKS SHOWCASE',
+      direction: 'push-in'
+    })
+  }
+
   const openCustomNavPage = (pg: NavPage) => {
     if (pg.externalUrl) {
       window.open(pg.externalUrl, '_blank', 'noopener,noreferrer')
+      return
+    }
+    const norm = (pg.slug || '').replace(/^\/+|\/+$/g, '').toLowerCase()
+    if (norm === 'works' || norm === 'projects' || norm === 'portfolio') {
+      openWorksShowcase()
       return
     }
     warpRef.current = 1.0
@@ -390,6 +404,7 @@ export default function BlogExperience({ siteData, creatorStats }: BlogExperienc
         elevated={scrollP > 0.04}
         onLogoClick={() => lenisRef.current?.scrollTo(0, { duration: 1.35 })}
         onSelectSection={jumpToArchiveView}
+        onOpenWorks={openWorksShowcase}
         onOpenNavPage={openCustomNavPage}
         onOpenAi={() => setAiOpen(true)}
         onOpenSearch={() => setCmdOpen(true)}
@@ -468,17 +483,17 @@ export default function BlogExperience({ siteData, creatorStats }: BlogExperienc
                 </button>
               </Magnetic>
               <Magnetic strength={0.22} maxOffset={7}>
-                <a
-                  href="https://github.com/yhy0/Jie"
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onMouseEnter={() => router.prefetch('/works')}
+                  onClick={openWorksShowcase}
                   data-cursor="action"
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-mono transition hover:opacity-85"
-                  style={{ border: '1px solid var(--rule-strong)', color: 'var(--muted)' }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-print font-semibold tracking-wider transition hover:opacity-90 hover:border-[var(--accent)]"
+                  style={{ border: '1px solid var(--rule-strong)', color: 'var(--tab-ink)' }}
                 >
-                  <ScrambleText text="Jie" scrambleOnHover={true} duration={240} />
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </a>
+                  <ScrambleText text="开源作品" scrambleOnHover={true} duration={240} />
+                  <ArrowUpRight className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                </button>
               </Magnetic>
             </div>
           </div>
@@ -941,14 +956,13 @@ export default function BlogExperience({ siteData, creatorStats }: BlogExperienc
               <a href="/llms.txt" target="_blank" rel="noreferrer" className="hover:underline">
                 /llms.txt
               </a>
-              <a
-                href="https://github.com/yhy0/Jie"
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={openWorksShowcase}
                 className="hover:underline"
               >
-                Jie
-              </a>
+                作品陈列
+              </button>
             </div>
           </footer>
         </section>

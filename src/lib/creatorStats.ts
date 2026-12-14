@@ -5,6 +5,7 @@ export interface GitHubRepo {
   fullName: string
   description: string
   url: string
+  homepage?: string
   stars: number
   forks: number
   language: string
@@ -31,6 +32,7 @@ export interface GitHubSnapshot {
   totalStars: number
   totalForks: number
   topRepos: GitHubRepo[]
+  allRepos: GitHubRepo[]
   recentActivity: GitHubActivity[]
   fetchedAt: string
   ok: boolean
@@ -72,7 +74,7 @@ export interface CreatorStats {
   fetchedAt: string
 }
 
-const CACHE_TTL_MS = 15 * 60 * 1000 // 15 minutes server memory cache
+const CACHE_TTL_MS = 3 * 60 * 1000 // 3 minutes server memory cache
 const statsCache = new Map<string, { data: CreatorStats; expiresAt: number }>()
 
 function formatGitHubEvent(ev: any): GitHubActivity | null {
@@ -175,6 +177,7 @@ async function fetchGitHubSnapshot(username: string): Promise<GitHubSnapshot> {
     totalStars: 0,
     totalForks: 0,
     topRepos: [],
+    allRepos: [],
     recentActivity: [],
     fetchedAt: new Date().toISOString(),
     ok: false
@@ -209,7 +212,7 @@ async function fetchGitHubSnapshot(username: string): Promise<GitHubSnapshot> {
         `https://api.github.com/users/${encodeURIComponent(cleanUser)}/events/public?per_page=20`,
         {
           headers,
-          next: { revalidate: 900 }
+          next: { revalidate: 180 }
         }
       )
     ])
@@ -233,20 +236,22 @@ async function fetchGitHubSnapshot(username: string): Promise<GitHubSnapshot> {
       totalForks += Number(r.forks_count || 0)
     }
 
-    const topRepos: GitHubRepo[] = ownRepos
+    const allRepos: GitHubRepo[] = ownRepos
       .sort((a: any, b: any) => (b.stargazers_count || 0) - (a.stargazers_count || 0))
-      .slice(0, 6)
       .map((r: any) => ({
         name: String(r.name || ''),
         fullName: String(r.full_name || ''),
         description: String(r.description || ''),
         url: String(r.html_url || ''),
+        homepage: typeof r.homepage === 'string' && r.homepage.trim() ? r.homepage.trim() : undefined,
         stars: Number(r.stargazers_count || 0),
         forks: Number(r.forks_count || 0),
         language: String(r.language || ''),
         updatedAt: String(r.pushed_at || r.updated_at || ''),
-        topics: Array.isArray(r.topics) ? r.topics.slice(0, 3) : []
+        topics: Array.isArray(r.topics) ? r.topics.slice(0, 5) : []
       }))
+
+    const topRepos: GitHubRepo[] = allRepos.slice(0, 6)
 
     const rawMatchedEvents: { ev: any; activity: GitHubActivity }[] = []
     if (Array.isArray(eventsJson)) {
@@ -297,6 +302,7 @@ async function fetchGitHubSnapshot(username: string): Promise<GitHubSnapshot> {
       totalStars,
       totalForks,
       topRepos,
+      allRepos,
       recentActivity,
       fetchedAt: new Date().toISOString(),
       ok: true

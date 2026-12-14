@@ -28,6 +28,24 @@ export interface NavPage {
   externalUrl?: string
 }
 
+export interface WorkItem {
+  id: string
+  slug: string
+  title: string
+  summary: string
+  category: string
+  tags: string[]
+  cover: string
+  githubUrl: string
+  demoUrl: string
+  status: string
+  featured: boolean
+  order: number
+  date: string
+  hasDetailPage: boolean
+  source: 'notion-db' | 'notion-page'
+}
+
 export interface CommentConfig {
   twikooEnvId: string
   twikooCdnUrl: string
@@ -101,6 +119,8 @@ export interface SiteConfig {
 export interface SiteData {
   posts: BlogPost[]
   pages: NavPage[]
+  works: WorkItem[]
+  worksPageId?: string
   categories: { name: string; count: number }[]
   tags: { name: string; count: number }[]
   config: SiteConfig
@@ -465,6 +485,9 @@ const BUILTIN_MENU_SLUGS = new Set([
   'categories',
   'tag',
   'tags',
+  'works',
+  'projects',
+  'portfolio',
   'search',
   'rss',
   'feed'
@@ -478,14 +501,58 @@ const BUILTIN_MENU_TITLES = new Set([
   '文章分类',
   '标签',
   '文章标签',
+  '作品',
+  '作品集',
+  '开源作品',
+  '作品陈列',
   '搜索',
   '文章',
   '文稿',
   'archive',
   'category',
   'tag',
+  'works',
+  'projects',
+  'portfolio',
   'search'
 ])
+
+const WORK_TYPE_NAMES = new Set([
+  'project',
+  'projects',
+  'work',
+  'works',
+  'portfolio',
+  'opensource',
+  'open-source',
+  '作品',
+  '开源',
+  '开源作品',
+  '项目'
+])
+
+const WORKS_PAGE_SLUGS = new Set(['works', 'projects', 'portfolio'])
+
+function normalizeGithubUrl(raw: string): string {
+  const val = raw.trim()
+  if (!val) return ''
+  if (/^https?:\/\//i.test(val)) return val
+  if (/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(val)) {
+    return `https://github.com/${val}`
+  }
+  return ''
+}
+
+function parseBoolFlag(raw: any): boolean {
+  const val = Array.isArray(raw) ? String(raw[0] || '') : String(raw || '')
+  return ['yes', 'true', '是', '1', 'featured', '精选', '置顶', '★'].includes(val.trim().toLowerCase())
+}
+
+function parseOrderNumber(raw: any, fallback = 999): number {
+  const val = Array.isArray(raw) ? String(raw[0] || '') : String(raw || '')
+  const n = parseInt(val.replace(/[^0-9-]/g, ''), 10)
+  return Number.isFinite(n) ? n : fallback
+}
 
 export async function getSiteData(): Promise<SiteData> {
   const now = Date.now()
@@ -514,6 +581,7 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
     return {
       posts: [],
       pages: [],
+      works: [],
       categories: [],
       tags: [],
       config: DEFAULT_SITE_CONFIG,
@@ -572,9 +640,11 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
     }
 
     const posts: BlogPost[] = []
+    const works: WorkItem[] = []
     const menuItems: { id: string; slug: string; normSlug: string; title: string; type: string; externalUrl?: string }[] = []
     const pageItems: { id: string; slug: string; normSlug: string; title: string; type: string; externalUrl?: string }[] = []
     let configPageId: string | null = null
+    let worksPageId: string | undefined
 
     for (const pid of pageIds) {
       const val = unwrapValue<any>(findById(blockMap, pid))
@@ -641,6 +711,9 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
       }
 
       if (['page', '单页'].includes(lowerType)) {
+        if (!isExternal && WORKS_PAGE_SLUGS.has(normSlug) && !worksPageId) {
+          worksPageId = cleanId
+        }
         pageItems.push({
           id: cleanId,
           slug: isExternal ? cleanId : normSlug || cleanId,
@@ -648,6 +721,77 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
           title,
           type: typeVal || 'Page',
           externalUrl: isExternal ? rawSlug : undefined
+        })
+        continue
+      }
+
+      if (WORK_TYPE_NAMES.has(lowerType)) {
+        const categoryVal = Array.isArray(props.category)
+          ? props.category[0] || '开源作品'
+          : props.category || '开源作品'
+        const tagsVal: string[] = Array.isArray(props.tags)
+          ? props.tags
+          : typeof props.tags === 'string' && props.tags
+            ? props.tags.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+            : []
+        const rawRepo =
+          props.github ||
+          props.repo ||
+          props.repository ||
+          props.github_url ||
+          props['仓库'] ||
+          props['源码'] ||
+          props.url ||
+          (isExternal && /github\.com/i.test(rawSlug) ? rawSlug : '')
+        const githubUrl = normalizeGithubUrl(String(rawRepo || ''))
+        const rawDemo =
+          props.demo ||
+          props.website ||
+          props.homepage ||
+          props.preview ||
+          props.doc ||
+          props.docs ||
+          props['演示'] ||
+          props['官网'] ||
+          props['链接'] ||
+          (isExternal && !/github\.com/i.test(rawSlug) ? rawSlug : '')
+        const demoUrl = /^https?:\/\//i.test(String(rawDemo || '').trim())
+          ? String(rawDemo).trim()
+          : ''
+        const stageVal =
+          (Array.isArray(props.stage) ? props.stage[0] : props.stage) ||
+          (Array.isArray(props.badge) ? props.badge[0] : props.badge) ||
+          (Array.isArray(props['进度']) ? props['进度'][0] : props['进度']) ||
+          (Array.isArray(props['状态标签']) ? props['状态标签'][0] : props['状态标签']) ||
+          ''
+        const featured = parseBoolFlag(
+          props.featured ?? props.pin ?? props.highlight ?? props['精选'] ?? props['置顶']
+        )
+        const order = parseOrderNumber(
+          props.order ?? props.sort ?? props.rank ?? props['排序'],
+          999
+        )
+        const cleanSlug = rawSlug.replace(/^\/+/, '').trim()
+        const slug = cleanSlug && !cleanSlug.startsWith('http') ? cleanSlug : cleanId
+        const dateStr = props.date || formatDateYMD(val.created_time || Date.now())
+        const hasDetailPage = Array.isArray(val.content) && val.content.length > 0
+
+        works.push({
+          id: cleanId,
+          slug,
+          title,
+          summary: props.summary || props.description || props['简介'] || '',
+          category: categoryVal,
+          tags: tagsVal,
+          cover: mapNotionImageUrl(val.format?.page_cover, pid) || String(props.cover || props['封面'] || '').trim(),
+          githubUrl,
+          demoUrl,
+          status: String(stageVal || '活跃维护').trim(),
+          featured,
+          order,
+          date: dateStr,
+          hasDetailPage,
+          source: 'notion-db'
         })
         continue
       }
@@ -895,6 +1039,11 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
     const pages = Array.from(navMap.values())
 
     posts.sort((a, b) => b.timestamp - a.timestamp)
+    works.sort((a, b) => {
+      if (a.featured !== b.featured) return a.featured ? -1 : 1
+      if (a.order !== b.order) return a.order - b.order
+      return (b.date || '').localeCompare(a.date || '')
+    })
 
     const catMap = new Map<string, number>()
     const tagMap = new Map<string, number>()
@@ -916,6 +1065,8 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
     return {
       posts,
       pages,
+      works,
+      worksPageId,
       categories,
       tags,
       config,
@@ -928,6 +1079,7 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
     return {
       posts: [],
       pages: [],
+      works: [],
       categories: [],
       tags: [],
       config: DEFAULT_SITE_CONFIG,
@@ -1032,6 +1184,16 @@ async function fetchPostRecordMapUncached(
       )
     : undefined
 
+  const matchedWork =
+    !matchedPost && !matchedPage
+      ? siteData.works.find(
+          (w) =>
+            w.id === cleanParam ||
+            w.slug === idOrSlug ||
+            normalizeSlug(w.slug) === normParam
+        )
+      : undefined
+
   const matched: BlogPost | null =
     matchedPost ||
     (matchedPage
@@ -1048,7 +1210,21 @@ async function fetchPostRecordMapUncached(
           type: matchedPage.type,
           status: 'Published'
         }
-      : null)
+      : matchedWork
+        ? {
+            id: matchedWork.id,
+            slug: matchedWork.slug,
+            title: matchedWork.title,
+            summary: matchedWork.summary,
+            category: matchedWork.category || '开源作品',
+            tags: matchedWork.tags,
+            date: matchedWork.date,
+            timestamp: Date.now(),
+            cover: matchedWork.cover,
+            type: 'Project',
+            status: 'Published'
+          }
+        : null)
 
   const targetId = matched?.id || idOrSlug
   const notion = getNotionClient()
@@ -1079,5 +1255,216 @@ async function fetchPostRecordMapUncached(
       post: matched || null,
       error: err?.message || 'Failed to load article'
     }
+  }
+}
+
+/**
+ * Mode B loader: reads structured works from a standalone Notion Page (slug = works / projects / portfolio)
+ * supporting either an inline Database (collection_view) or a Simple Table inside that page.
+ */
+export async function getWorksFromNotionPage(pageId: string): Promise<WorkItem[]> {
+  if (!pageId) return []
+  try {
+    const rawRecordMap = await getPageResilient(idToUuid(pageId))
+    const recordMap = normalizeRecordMap(rawRecordMap)
+    const blockMap = (recordMap.block || {}) as Record<string, any>
+    const collectionMap = (recordMap.collection || {}) as Record<string, any>
+    const collectionViewMap = (recordMap.collection_view || {}) as Record<string, any>
+    const collectionQuery = (recordMap as any).collection_query || {}
+
+    const works: WorkItem[] = []
+
+    // 1) Try inline Notion Database (collection_view) inside the works page
+    let colId: string | undefined
+    let viewIds: string[] = []
+    for (const entry of Object.values(blockMap)) {
+      const b = unwrapValue<any>(entry)
+      const cid = b?.collection_id || b?.format?.collection_pointer?.id
+      if ((b?.type === 'collection_view' || b?.type === 'collection_view_page') && cid) {
+        colId = cid
+        viewIds = b.view_ids || []
+        break
+      }
+    }
+    if (!colId && Object.keys(collectionMap).length > 0) {
+      colId = Object.keys(collectionMap)[0]
+    }
+
+    if (colId) {
+      const colEntry = unwrapValue<any>(findById(collectionMap, colId))
+      const schema: Record<string, { name: string; type: string }> = colEntry?.schema || {}
+      const rowIdSet = new Set<string>(
+        extractAllPageIds(collectionQuery, colId, collectionViewMap, viewIds)
+      )
+      const normColId = colId.replace(/-/g, '')
+      for (const [bid, entry] of Object.entries(blockMap)) {
+        const b = unwrapValue<any>(entry)
+        if (b?.type === 'page' && b?.parent_id && String(b.parent_id).replace(/-/g, '') === normColId) {
+          rowIdSet.add(bid)
+        }
+      }
+
+      for (const rid of Array.from(rowIdSet)) {
+        const row = unwrapValue<any>(findById(blockMap, rid))
+        if (!row || row.type !== 'page') continue
+
+        const props: Record<string, any> = {}
+        for (const [k, rawVal] of Object.entries(row.properties || {})) {
+          const s = schema[k]
+          if (!s) continue
+          const name = s.name.toLowerCase().trim()
+          if (s.type === 'date') {
+            props[name] = getDateValue(rawVal as any)?.start_date || ''
+          } else if (s.type === 'select' || s.type === 'multi_select') {
+            const txt = getTextContent(rawVal as any)
+            props[name] = txt ? txt.split(/[,，]/).map((v) => v.trim()).filter(Boolean) : []
+          } else {
+            props[name] = getTextContent(rawVal as any).trim()
+          }
+        }
+
+        const title =
+          props.title ||
+          props.name ||
+          props['名称'] ||
+          props['项目'] ||
+          props['作品'] ||
+          getTextContent((row.properties?.title || []) as any).trim()
+        if (!title) continue
+
+        const statusRaw = Array.isArray(props.status) ? props.status[0] || '' : props.status || ''
+        if (['draft', '草稿', 'hidden', '隐藏'].includes(String(statusRaw).toLowerCase())) {
+          continue
+        }
+
+        const cleanId = rid.replace(/-/g, '')
+        const categoryVal =
+          (Array.isArray(props.category) ? props.category[0] : props.category) ||
+          (Array.isArray(props['分类']) ? props['分类'][0] : props['分类']) ||
+          '开源作品'
+        const rawTags = props.tags ?? props.tech ?? props.stack ?? props['技术栈'] ?? props['标签'] ?? []
+        const tagsVal: string[] = Array.isArray(rawTags)
+          ? rawTags
+          : typeof rawTags === 'string' && rawTags
+            ? rawTags.split(/[,，/]/).map((s) => s.trim()).filter(Boolean)
+            : []
+        const githubUrl = normalizeGithubUrl(
+          String(
+            props.github ||
+              props.repo ||
+              props.repository ||
+              props.url ||
+              props['仓库'] ||
+              props['源码'] ||
+              ''
+          )
+        )
+        const rawDemo =
+          props.demo ||
+          props.website ||
+          props.homepage ||
+          props.preview ||
+          props.docs ||
+          props['演示'] ||
+          props['官网'] ||
+          props['链接'] ||
+          ''
+        const demoUrl = /^https?:\/\//i.test(String(rawDemo).trim()) ? String(rawDemo).trim() : ''
+        const stageVal =
+          (Array.isArray(props.stage) ? props.stage[0] : props.stage) ||
+          (Array.isArray(props.badge) ? props.badge[0] : props.badge) ||
+          (Array.isArray(props['状态']) ? props['状态'][0] : props['状态']) ||
+          (Array.isArray(props['进度']) ? props['进度'][0] : props['进度']) ||
+          '活跃维护'
+
+        works.push({
+          id: cleanId,
+          slug: cleanId,
+          title,
+          summary: String(props.summary || props.description || props['简介'] || props['描述'] || ''),
+          category: String(categoryVal || '开源作品'),
+          tags: tagsVal,
+          cover: mapNotionImageUrl(row.format?.page_cover, rid) || String(props.cover || props['封面'] || '').trim(),
+          githubUrl,
+          demoUrl,
+          status: String(stageVal).trim(),
+          featured: parseBoolFlag(props.featured ?? props.pin ?? props['精选'] ?? props['置顶']),
+          order: parseOrderNumber(props.order ?? props.sort ?? props['排序'], 999),
+          date: String(props.date || formatDateYMD(row.created_time || Date.now())),
+          hasDetailPage: Array.isArray(row.content) && row.content.length > 0,
+          source: 'notion-page'
+        })
+      }
+    }
+
+    // 2) Fallback: parse Simple Table inside the works page (e.g. 名称 | 简介 | 分类 | 技术栈 | GitHub | 演示 | 状态 | 精选)
+    if (works.length === 0) {
+      for (const entry of Object.values(blockMap)) {
+        const b = unwrapValue<any>(entry)
+        if (!b || b.type !== 'table' || !Array.isArray(b.content) || b.content.length < 2) {
+          continue
+        }
+        const colOrder: string[] = b.format?.table_block_column_order || []
+        const getCells = (rowId: string): string[] => {
+          const rb = unwrapValue<any>(blockMap[rowId])
+          if (!rb?.properties) return []
+          const keys = colOrder.length > 0 ? colOrder : Object.keys(rb.properties)
+          return keys.map((k) => getTextContent(rb.properties[k] || []).trim())
+        }
+        const headers = getCells(b.content[0])
+        const titleIdx = headers.findIndex((h) => /名称|项目|作品|标题|name|title|project/i.test(h))
+        if (titleIdx === -1) continue
+
+        const summaryIdx = headers.findIndex((h) => /简介|描述|说明|summary|desc/i.test(h))
+        const catIdx = headers.findIndex((h) => /分类|领域|类型|category|type/i.test(h))
+        const tagsIdx = headers.findIndex((h) => /技术|标签|栈|tag|tech|stack/i.test(h))
+        const githubIdx = headers.findIndex((h) => /github|仓库|源码|repo/i.test(h))
+        const demoIdx = headers.findIndex((h) => /演示|官网|体验|文档|demo|site|url|link/i.test(h))
+        const statusIdx = headers.findIndex((h) => /状态|进度|stage|status|badge/i.test(h))
+        const featuredIdx = headers.findIndex((h) => /精选|置顶|推荐|featured|pin/i.test(h))
+        const coverIdx = headers.findIndex((h) => /封面|图片|预览图|cover|image/i.test(h))
+
+        for (let i = 1; i < b.content.length; i++) {
+          const rowId = b.content[i]
+          const cells = getCells(rowId)
+          const title = cells[titleIdx] || ''
+          if (!title) continue
+          const rawTags = tagsIdx >= 0 ? cells[tagsIdx] || '' : ''
+          const rawGithub = githubIdx >= 0 ? cells[githubIdx] || '' : ''
+          const rawDemo = demoIdx >= 0 ? cells[demoIdx] || '' : ''
+          const rawCover = coverIdx >= 0 ? cells[coverIdx] || '' : ''
+
+          works.push({
+            id: rowId.replace(/-/g, ''),
+            slug: rowId.replace(/-/g, ''),
+            title,
+            summary: summaryIdx >= 0 ? cells[summaryIdx] || '' : '',
+            category: (catIdx >= 0 ? cells[catIdx] : '') || '开源作品',
+            tags: rawTags ? rawTags.split(/[,，/]/).map((s) => s.trim()).filter(Boolean) : [],
+            cover: /^https?:\/\//i.test(rawCover) ? rawCover : '',
+            githubUrl: normalizeGithubUrl(rawGithub),
+            demoUrl: /^https?:\/\//i.test(rawDemo) ? rawDemo : '',
+            status: (statusIdx >= 0 ? cells[statusIdx] : '') || '活跃维护',
+            featured: featuredIdx >= 0 ? parseBoolFlag(cells[featuredIdx]) : false,
+            order: i,
+            date: '',
+            hasDetailPage: false,
+            source: 'notion-page'
+          })
+        }
+        if (works.length > 0) break
+      }
+    }
+
+    works.sort((a, b) => {
+      if (a.featured !== b.featured) return a.featured ? -1 : 1
+      if (a.order !== b.order) return a.order - b.order
+      return (b.date || '').localeCompare(a.date || '')
+    })
+
+    return works
+  } catch (err) {
+    console.warn('[notion] Failed to read standalone works page:', err)
+    return []
   }
 }

@@ -20,6 +20,7 @@ import type { SiteConfig } from '@/lib/notion'
 import type { WorldMood } from './CinemaWorld'
 import ScrambleText from './ScrambleText'
 import Magnetic from './Magnetic'
+import { useRouteTransition } from './RouteTransitionProvider'
 
 interface CreatorHubProps {
   stats: CreatorStats
@@ -73,6 +74,7 @@ export default function CreatorHub({
   siteUv,
   totalPosts
 }: CreatorHubProps) {
+  const { navigate } = useRouteTransition()
   const [qrOpen, setQrOpen] = useState(false)
   const [expanded, setExpanded] = useState(true)
   const [mounted, setMounted] = useState(false)
@@ -313,17 +315,35 @@ export default function CreatorHub({
                     开源星图 · 按 Star 排序
                   </h3>
                 </div>
-                <a
-                  href={`${github.profileUrl}?tab=repositories&sort=stargazers`}
-                  target="_blank"
-                  rel="noreferrer"
-                  data-cursor="action"
-                  className="inline-flex items-center gap-1 text-[11px] font-mono hover:underline"
-                  style={{ color: 'var(--muted)' }}
-                >
-                  @{github.username}
-                  <ArrowUpRight className="w-3 h-3" />
-                </a>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate('/works', {
+                        title: '开源作品陈列柜',
+                        subtitle: 'WORKS SHOWCASE',
+                        direction: 'push-in'
+                      })
+                    }
+                    data-cursor="action"
+                    className="inline-flex items-center gap-1 text-[11px] font-print font-semibold tracking-wider px-2.5 py-0.5 rounded-full transition hover:opacity-85"
+                    style={{ color: 'var(--accent)', border: '1px solid var(--rule-strong)' }}
+                  >
+                    <span>进入陈列柜</span>
+                    <ArrowUpRight className="w-3 h-3" />
+                  </button>
+                  <a
+                    href={`${github.profileUrl}?tab=repositories&sort=stargazers`}
+                    target="_blank"
+                    rel="noreferrer"
+                    data-cursor="action"
+                    className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono hover:underline"
+                    style={{ color: 'var(--muted)' }}
+                  >
+                    @{github.username}
+                    <ArrowUpRight className="w-3 h-3" />
+                  </a>
+                </div>
               </div>
 
               {github.topRepos.length === 0 ? (
@@ -345,15 +365,16 @@ export default function CreatorHub({
                         style={{
                           border: '1px solid var(--rule)',
                           backgroundColor:
-                            mood === 'dusk' ? 'rgba(255,255,255,0.025)' : 'rgba(255,255,255,0.38)'
+                            mood === 'dusk' ? 'rgba(10, 13, 20, 0.48)' : 'rgba(255, 255, 255, 0.58)',
+                          textShadow: mood === 'dusk' ? '0 1px 2px rgba(0, 0, 0, 0.68)' : undefined
                         }}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span
-                                className="text-[10px] font-mono opacity-45 tabular-nums"
-                                style={{ color: 'var(--muted)' }}
+                                className="text-[10px] font-mono tabular-nums"
+                                style={{ color: 'var(--tab-ink)', opacity: 0.78 }}
                               >
                                 {String(idx + 1).padStart(2, '0')}
                               </span>
@@ -371,8 +392,8 @@ export default function CreatorHub({
                               color: 'var(--accent)',
                               backgroundColor:
                                 mood === 'dusk'
-                                  ? 'rgba(240, 156, 82, 0.12)'
-                                  : 'rgba(184, 59, 38, 0.08)'
+                                  ? 'rgba(240, 156, 82, 0.16)'
+                                  : 'rgba(184, 59, 38, 0.09)'
                             }}
                           >
                             <Star className="w-2.5 h-2.5 fill-current" />
@@ -382,14 +403,14 @@ export default function CreatorHub({
 
                         <p
                           className="mt-2 text-xs leading-relaxed line-clamp-2 min-h-[2.4rem]"
-                          style={{ color: 'var(--muted)' }}
+                          style={{ color: 'var(--tab-ink)' }}
                         >
                           {repo.description || '开源安全与工程实践项目'}
                         </p>
 
                         <div
                           className="mt-2.5 flex items-center justify-between text-[10px] font-mono"
-                          style={{ color: 'var(--muted)' }}
+                          style={{ color: 'var(--tab-ink)' }}
                         >
                           <span className="inline-flex items-center gap-1.5">
                             {repo.language && (
@@ -402,7 +423,7 @@ export default function CreatorHub({
                               </>
                             )}
                           </span>
-                          <span className="inline-flex items-center gap-2 opacity-75">
+                          <span className="inline-flex items-center gap-2">
                             <span className="inline-flex items-center gap-0.5">
                               <GitFork className="w-2.5 h-2.5" />
                               {formatCompact(repo.forks)}
@@ -422,6 +443,9 @@ export default function CreatorHub({
           <div
             onMouseMove={handleGlassMove}
             className="mac-glass lg:col-span-5 rounded-[26px] p-5 sm:p-6 flex flex-col justify-between gap-4"
+            style={{
+              textShadow: mood === 'dusk' ? '0 1px 3px rgba(0, 0, 0, 0.72)' : undefined
+            }}
           >
             <div className="relative z-10">
               <div
@@ -437,18 +461,21 @@ export default function CreatorHub({
                     近期剑痕 · 动态流
                   </h3>
                 </div>
-                <span className="text-[10px] font-mono uppercase tracking-[0.16em] opacity-60">
+                <span
+                  className="text-[10px] font-mono uppercase tracking-[0.16em]"
+                  style={{ color: 'var(--tab-ink)' }}
+                >
                   LIVE FEED
                 </span>
               </div>
 
               {github.recentActivity.length === 0 ? (
-                <div className="py-8 text-center text-xs font-mono opacity-65" style={{ color: 'var(--muted)' }}>
+                <div className="py-8 text-center text-xs font-mono" style={{ color: 'var(--tab-ink)' }}>
                   近期暂无公开 GitHub 活动记录
                 </div>
               ) : (
                 <div
-                  className="space-y-3 pl-3.5"
+                  className="space-y-2.5 pl-3.5"
                   style={{ borderLeft: '1px solid var(--rule-strong)' }}
                 >
                   {github.recentActivity.slice(0, 5).map((act) => (
@@ -458,10 +485,15 @@ export default function CreatorHub({
                       target="_blank"
                       rel="noreferrer"
                       data-cursor="action"
-                      className="group block relative"
+                      className="group block relative rounded-xl px-3 py-2 -ml-1 transition-colors duration-200"
+                      style={{
+                        backgroundColor:
+                          mood === 'dusk' ? 'rgba(10, 13, 20, 0.44)' : 'rgba(255, 255, 255, 0.5)',
+                        border: '1px solid var(--rule)'
+                      }}
                     >
                       <span
-                        className="absolute -left-[18.5px] top-1.5 w-2 h-2 rounded-full transition-transform duration-300 group-hover:scale-125"
+                        className="absolute -left-[15px] top-3.5 w-2 h-2 rounded-full transition-transform duration-300 group-hover:scale-125"
                         style={{
                           backgroundColor: 'var(--accent)',
                           boxShadow: '0 0 8px var(--accent)'
@@ -474,13 +506,13 @@ export default function CreatorHub({
                         >
                           {act.repo.replace(`${github.username}/`, '')}
                         </span>
-                        <span className="opacity-60 shrink-0" style={{ color: 'var(--muted)' }}>
+                        <span className="shrink-0 font-medium" style={{ color: 'var(--tab-ink)' }}>
                           {formatRelativeTime(act.createdAt)}
                         </span>
                       </div>
                       <p
-                        className="text-xs mt-0.5 line-clamp-1 opacity-80"
-                        style={{ color: 'var(--muted)' }}
+                        className="text-xs mt-1 line-clamp-1 leading-snug"
+                        style={{ color: 'var(--ink)' }}
                       >
                         {act.summary}
                       </p>
@@ -514,12 +546,12 @@ export default function CreatorHub({
                       >
                         𝕏
                       </span>
-                      <span className="truncate font-mono" style={{ color: 'var(--muted)' }}>
+                      <span className="truncate font-mono" style={{ color: 'var(--ink)' }}>
                         @{x.handle}
                         {x.recentPost ? ` · ${x.recentPost}` : ''}
                       </span>
                     </span>
-                    <ArrowUpRight className="w-3.5 h-3.5 shrink-0 opacity-60 group-hover:text-[var(--accent)]" />
+                    <ArrowUpRight className="w-3.5 h-3.5 shrink-0 opacity-80 group-hover:text-[var(--accent)]" />
                   </a>
                 )}
 
@@ -527,7 +559,7 @@ export default function CreatorHub({
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="inline-flex items-center gap-2 min-w-0">
                       <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
-                      <span className="truncate" style={{ color: 'var(--muted)' }}>
+                      <span className="truncate" style={{ color: 'var(--ink)' }}>
                         {wechat.name}
                         {wechat.desc ? ` · ${wechat.desc}` : ''}
                       </span>

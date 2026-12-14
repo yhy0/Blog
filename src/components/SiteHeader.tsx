@@ -58,10 +58,12 @@ interface SiteHeaderProps {
   config: SiteConfig
   customNavPages: NavPage[]
   activeSection?: NavSection | null
+  activeWorks?: boolean
   activeSlug?: string | null
   elevated?: boolean
   onLogoClick: () => void
   onSelectSection: (section: NavSection) => void
+  onOpenWorks?: () => void
   onOpenNavPage: (page: NavPage) => void
   onOpenAi: () => void
   onOpenSearch: () => void
@@ -73,10 +75,12 @@ export default function SiteHeader({
   config,
   customNavPages,
   activeSection = null,
+  activeWorks = false,
   activeSlug = null,
   elevated = false,
   onLogoClick,
   onSelectSection,
+  onOpenWorks,
   onOpenNavPage,
   onOpenAi,
   onOpenSearch
@@ -230,6 +234,18 @@ export default function SiteHeader({
                 className="nav-tab text-xs py-1 whitespace-nowrap"
               >
                 标签
+              </button>
+              <button
+                onMouseEnter={() => router.prefetch('/works')}
+                onClick={() => {
+                  setAmbientOpen(false)
+                  if (onOpenWorks) onOpenWorks()
+                  else router.push('/works')
+                }}
+                data-active={activeWorks}
+                className="nav-tab text-xs py-1 whitespace-nowrap"
+              >
+                作品
               </button>
               {customNavPages.map((pg) => {
                 const pgSlug = (pg.slug || '').replace(/^\/+|\/+$/g, '').toLowerCase()
