@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { useRouter } from 'next/navigation'
 import {
   Activity,
   ArrowUpRight,
@@ -20,6 +21,7 @@ import type { SiteConfig } from '@/lib/notion'
 import type { WorldMood } from './CinemaWorld'
 import ScrambleText from './ScrambleText'
 import Magnetic from './Magnetic'
+import RollingNumber from './RollingNumber'
 import { useRouteTransition } from './RouteTransitionProvider'
 
 interface CreatorHubProps {
@@ -74,6 +76,7 @@ export default function CreatorHub({
   siteUv,
   totalPosts
 }: CreatorHubProps) {
+  const router = useRouter()
   const { navigate } = useRouteTransition()
   const [qrOpen, setQrOpen] = useState(false)
   const [expanded, setExpanded] = useState(true)
@@ -174,12 +177,17 @@ export default function CreatorHub({
               className="font-mono font-bold text-2xl sm:text-3xl tracking-tight tabular-nums"
               style={{ color: 'var(--ink-strong)' }}
             >
-              {github.ok ? formatCompact(github.totalStars) : '—'}
+              {github.ok ? <RollingNumber value={formatCompact(github.totalStars)} /> : '—'}
             </div>
             <div className="mt-1.5 text-[11px] font-mono opacity-75 truncate" style={{ color: 'var(--muted)' }}>
-              {github.ok
-                ? `${github.publicRepos} 公开仓库 · ${formatCompact(github.totalForks)} Forks`
-                : `@${github.username} · 自动同步中`}
+              {github.ok ? (
+                <>
+                  <RollingNumber value={github.publicRepos} duration={720} /> 公开仓库 ·{' '}
+                  <RollingNumber value={formatCompact(github.totalForks)} duration={760} /> Forks
+                </>
+              ) : (
+                `@${github.username} · 自动同步中`
+              )}
             </div>
           </div>
         </a>
@@ -208,12 +216,34 @@ export default function CreatorHub({
               className="font-mono font-bold text-2xl sm:text-3xl tracking-tight tabular-nums"
               style={{ color: 'var(--ink-strong)' }}
             >
-              {github.ok ? formatCompact(github.followers) : x.followers || '—'}
+              {github.ok ? (
+                <RollingNumber value={formatCompact(github.followers)} />
+              ) : x.followers ? (
+                <RollingNumber value={x.followers} />
+              ) : (
+                '—'
+              )}
             </div>
             <div className="mt-1.5 text-[11px] font-mono opacity-75 truncate" style={{ color: 'var(--muted)' }}>
-              {x.source !== 'none'
-                ? `X @${x.handle || '—'}${x.followers ? ` · ${x.followers} 关注者` : ''}${x.following ? ` / ${x.following} 关注` : ''}`
-                : `关注 ${github.following || 0} · 开源社区`}
+              {x.source !== 'none' ? (
+                <>
+                  X @{x.handle || '—'}
+                  {x.followers && (
+                    <>
+                      {' '}· <RollingNumber value={x.followers} duration={720} /> 关注者
+                    </>
+                  )}
+                  {x.following && (
+                    <>
+                      {' '}/ <RollingNumber value={x.following} duration={760} /> 关注
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  关注 <RollingNumber value={github.following || 0} duration={720} /> · 开源社区
+                </>
+              )}
             </div>
           </div>
         </a>
@@ -246,20 +276,45 @@ export default function CreatorHub({
               className="font-mono font-bold text-2xl sm:text-3xl tracking-tight tabular-nums"
               style={{ color: 'var(--ink-strong)' }}
             >
-              {wechat.fans || (wechat.totalReads > 0 ? formatCompact(wechat.totalReads) : '待配置')}
+              {wechat.fans ? (
+                <RollingNumber value={wechat.fans} />
+              ) : wechat.totalReads > 0 ? (
+                <RollingNumber value={formatCompact(wechat.totalReads)} />
+              ) : (
+                '待配置'
+              )}
             </div>
             <div className="mt-1.5 text-[11px] font-print opacity-75 truncate" style={{ color: 'var(--muted)' }}>
-              {wechat.name
-                ? `${wechat.name}${wechat.articleCount > 0 ? ` · ${wechat.articleCount} 篇首发` : ''}`
-                : '在 Notion CONFIG 添加 WECHAT_FANS'}
+              {wechat.name ? (
+                <>
+                  {wechat.name}
+                  {wechat.articleCount > 0 && (
+                    <>
+                      {' '}· <RollingNumber value={wechat.articleCount} duration={720} /> 篇首发
+                    </>
+                  )}
+                </>
+              ) : (
+                '在 Notion CONFIG 添加 WECHAT_FANS'
+              )}
             </div>
           </div>
         </div>
 
-        {/* 4. Total Site & Cross-Platform Reads */}
-        <div
+        {/* 4. Total Site & Cross-Platform Reads (Exclusive entry to /telemetry) */}
+        <button
+          type="button"
+          onMouseEnter={() => router.prefetch('/telemetry')}
+          onClick={() =>
+            navigate('/telemetry', {
+              title: '全网遥测',
+              subtitle: 'GLOBAL TELEMETRY',
+              direction: 'push-in'
+            })
+          }
           onMouseMove={handleGlassMove}
-          className="mac-glass blade-card group rounded-[22px] p-4 sm:p-5"
+          data-cursor="action"
+          className="mac-glass blade-card group rounded-[22px] p-4 sm:p-5 text-left block w-full cursor-pointer transition-transform duration-300 hover:-translate-y-0.5"
         >
           <span className="blade-edge-sweep" aria-hidden="true" />
           <span className="blade-corner blade-corner-tl" aria-hidden="true" />
@@ -270,27 +325,41 @@ export default function CreatorHub({
                 <Eye className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
                 全网阅读
               </span>
-              <span className="text-[10px] font-mono opacity-65 tabular-nums">
-                {totalPosts} 篇
+              <span className="inline-flex items-center gap-1 text-[10px] font-mono opacity-75 tabular-nums">
+                <span>
+                  <RollingNumber value={totalPosts} duration={700} /> 篇
+                </span>
+                <ArrowUpRight className="w-3.5 h-3.5 opacity-45 group-hover:opacity-100 group-hover:text-[var(--accent)] transition" />
               </span>
             </div>
             <div
               className="font-mono font-bold text-2xl sm:text-3xl tracking-tight tabular-nums"
               style={{ color: 'var(--ink-strong)' }}
             >
-              {combinedReads > 0 ? formatCompact(combinedReads) : 'LIVE'}
+              {combinedReads > 0 ? <RollingNumber value={formatCompact(combinedReads)} /> : 'LIVE'}
             </div>
             <div className="mt-1.5 text-[11px] font-mono opacity-75 truncate" style={{ color: 'var(--muted)' }}>
-              {cloudflare?.ok
-                ? `CF 近${cloudflare.days}天 ${formatCompact(cloudflare.pageViews)} PV · ${formatCompact(cloudflare.visits)} 访客`
-                : siteUv > 0
-                  ? `本站 ${formatCompact(totalSitePv)} PV · ${formatCompact(siteUv)} UV`
-                  : wechat.totalReads > 0
-                    ? `含公众号累计 ${formatCompact(wechat.totalReads)} 阅读`
-                    : '实时访问统计已就绪'}
+              {cloudflare?.ok ? (
+                <>
+                  CF 近<RollingNumber value={cloudflare.days} duration={650} />天{' '}
+                  <RollingNumber value={formatCompact(cloudflare.pageViews)} duration={740} /> PV ·{' '}
+                  <RollingNumber value={formatCompact(cloudflare.visits)} duration={780} /> 访客
+                </>
+              ) : siteUv > 0 ? (
+                <>
+                  本站 <RollingNumber value={formatCompact(totalSitePv)} duration={740} /> PV ·{' '}
+                  <RollingNumber value={formatCompact(siteUv)} duration={780} /> UV
+                </>
+              ) : wechat.totalReads > 0 ? (
+                <>
+                  含公众号累计 <RollingNumber value={formatCompact(wechat.totalReads)} duration={760} /> 阅读
+                </>
+              ) : (
+                '实时访问统计已就绪'
+              )}
             </div>
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Expanded 2-Column Showcase: Starred Repositories + Live Activity */}
@@ -397,7 +466,7 @@ export default function CreatorHub({
                             }}
                           >
                             <Star className="w-2.5 h-2.5 fill-current" />
-                            {formatCompact(repo.stars)}
+                            <RollingNumber value={formatCompact(repo.stars)} duration={720} />
                           </span>
                         </div>
 
@@ -426,7 +495,7 @@ export default function CreatorHub({
                           <span className="inline-flex items-center gap-2">
                             <span className="inline-flex items-center gap-0.5">
                               <GitFork className="w-2.5 h-2.5" />
-                              {formatCompact(repo.forks)}
+                              <RollingNumber value={formatCompact(repo.forks)} duration={720} />
                             </span>
                             {repo.updatedAt && <span>{formatRelativeTime(repo.updatedAt)}</span>}
                           </span>
@@ -634,7 +703,7 @@ export default function CreatorHub({
                 )}
                 {wechat.fans && (
                   <div className="mt-2 text-[11px] font-mono" style={{ color: 'var(--accent)' }}>
-                    当前关注 · {wechat.fans}
+                    当前关注 · <RollingNumber value={wechat.fans} duration={720} />
                   </div>
                 )}
               </div>

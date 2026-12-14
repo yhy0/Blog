@@ -74,7 +74,7 @@ export interface CreatorStats {
   fetchedAt: string
 }
 
-const CACHE_TTL_MS = 3 * 60 * 1000 // 3 minutes server memory cache
+const CACHE_TTL_MS = 60 * 1000 // 60 seconds server memory cache for fresher live activity
 const statsCache = new Map<string, { data: CreatorStats; expiresAt: number }>()
 
 function formatGitHubEvent(ev: any): GitHubActivity | null {
@@ -202,17 +202,17 @@ async function fetchGitHubSnapshot(username: string): Promise<GitHubSnapshot> {
         next: { revalidate: 900 }
       }),
       fetch(
-        `https://api.github.com/users/${encodeURIComponent(cleanUser)}/repos?per_page=100&type=owner&sort=updated`,
+        `https://api.github.com/users/${encodeURIComponent(cleanUser)}/repos?per_page=100&type=owner&sort=pushed`,
         {
           headers,
-          next: { revalidate: 900 }
+          next: { revalidate: 120 }
         }
       ),
       fetch(
-        `https://api.github.com/users/${encodeURIComponent(cleanUser)}/events/public?per_page=20`,
+        `https://api.github.com/users/${encodeURIComponent(cleanUser)}/events/public?per_page=30`,
         {
           headers,
-          next: { revalidate: 180 }
+          next: { revalidate: 60 }
         }
       )
     ])
@@ -258,39 +258,101 @@ async function fetchGitHubSnapshot(username: string): Promise<GitHubSnapshot> {
       for (const ev of eventsJson) {
         const formatted = formatGitHubEvent(ev)
         if (formatted) rawMatchedEvents.push({ ev, activity: formatted })
-        if (rawMatchedEvents.length >= 6) break
+        if (rawMatchedEvents.length >= 10) break
       }
     }
 
-    // GitHub public events API often omits payload.commits on PushEvent; enrich from head commit SHA
-    await Promise.all(
-      rawMatchedEvents.map(async ({ ev, activity }) => {
-        if (ev?.type !== 'PushEvent') return
-        const hasMsg =
-          Array.isArray(ev?.payload?.commits) &&
-          ev.payload.commits.length > 0 &&
-          Boolean(ev.payload.commits[0]?.message)
-        const headSha = ev?.payload?.head
-        if (hasMsg || !headSha || !activity.repo) return
-        try {
-          const cRes = await fetch(
-            `https://api.github.com/repos/${activity.repo}/commits/${encodeURIComponent(headSha)}`,
-            { headers, next: { revalidate: 1800 } }
-          )
-          if (!cRes.ok) return
-          const cJson = await cRes.json()
-          const msg = String(cJson?.commit?.message || '').split('\n')[0].trim()
-          if (msg) {
-            activity.summary = msg
-            activity.repoUrl = `https://github.com/${activity.repo}/commit/${headSha}`
-          }
-        } catch {
-          // keep fallback summary
-        }
-      })
-    )
+    // Directly query latest commits from the top 6 most recently pushed public repos
+    // because GitHub's /events/public API frequently delays or omits PushEvents across repos.
+    const recentlyPushedRepos = [...ownRepos]
+      .filter((r: any) => !r.private && r.full_name)
+      .sort((a: any, b: any) => String(b.pushed_at || '').localeCompare(String(a.pushed_at || '')))
+      .slice(0, 6)
 
-    const recentActivity = rawMatchedEvents.map((item) => item.activity)
+    const [repoCommitBatches] = await Promise.all([
+      Promise.all(
+        recentlyPushedRepos.map(async (r: any): Promise<GitHubActivity[]> => {
+          try {
+            const cRes = await fetch(
+              `https://api.github.com/repos/${r.full_name}/commits?per_page=2`,
+              { headers, next: { revalidate: 60 } }
+            )
+            if (!cRes.ok) return []
+            const commits = await cRes.json()
+            if (!Array.isArray(commits)) return []
+            return commits
+              .map((c: any) => {
+                const sha = String(c?.sha || '')
+                const msg = String(c?.commit?.message || '').split('\n')[0].trim()
+                const createdAt = String(
+                  c?.commit?.committer?.date || c?.commit?.author?.date || r.pushed_at || ''
+                )
+                if (!sha || !msg || !createdAt) return null
+                return {
+                  id: `commit-${r.full_name}-${sha.slice(0, 10)}`,
+                  type: 'push',
+                  repo: String(r.full_name),
+                  repoUrl: String(c?.html_url || `https://github.com/${r.full_name}/commit/${sha}`),
+                  summary: msg,
+                  createdAt
+                } as GitHubActivity
+              })
+              .filter((x): x is GitHubActivity => Boolean(x))
+          } catch {
+            return []
+          }
+        })
+      ),
+      // Enrich any PushEvents from /events/public that omitted commit messages
+      Promise.all(
+        rawMatchedEvents.map(async ({ ev, activity }) => {
+          if (ev?.type !== 'PushEvent') return
+          const hasMsg =
+            Array.isArray(ev?.payload?.commits) &&
+            ev.payload.commits.length > 0 &&
+            Boolean(ev.payload.commits[0]?.message)
+          const headSha = ev?.payload?.head
+          if (hasMsg || !headSha || !activity.repo) return
+          try {
+            const cRes = await fetch(
+              `https://api.github.com/repos/${activity.repo}/commits/${encodeURIComponent(headSha)}`,
+              { headers, next: { revalidate: 300 } }
+            )
+            if (!cRes.ok) return
+            const cJson = await cRes.json()
+            const msg = String(cJson?.commit?.message || '').split('\n')[0].trim()
+            if (msg) {
+              activity.summary = msg
+              activity.repoUrl = `https://github.com/${activity.repo}/commit/${headSha}`
+            }
+          } catch {
+            // keep fallback summary
+          }
+        })
+      )
+    ])
+
+    // Merge direct repo commits + public events, deduplicate, and sort strictly newest-first
+    const mergedActivities: GitHubActivity[] = [
+      ...repoCommitBatches.flat(),
+      ...rawMatchedEvents.map((item) => item.activity)
+    ]
+    const seenKeys = new Set<string>()
+    const dedupedActivities: GitHubActivity[] = []
+    mergedActivities.sort((a, b) => {
+      const ta = new Date(a.createdAt).getTime() || 0
+      const tb = new Date(b.createdAt).getTime() || 0
+      return tb - ta
+    })
+    for (const act of mergedActivities) {
+      const normSummary = act.summary.replace(/^推送\s+\d+\s+次提交\s*·\s*/, '').trim().toLowerCase()
+      const dedupeKey = `${act.repo.toLowerCase()}|${normSummary}`
+      if (seenKeys.has(dedupeKey)) continue
+      seenKeys.add(dedupeKey)
+      dedupedActivities.push(act)
+      if (dedupedActivities.length >= 6) break
+    }
+    const recentActivity = dedupedActivities
 
     return {
       username: cleanUser,

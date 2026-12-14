@@ -29,6 +29,7 @@ import SiteHeader, { type NavSection } from './SiteHeader'
 import AiOracleModal from './AiOracleModal'
 import ScrambleText from './ScrambleText'
 import Magnetic from './Magnetic'
+import RollingNumber from './RollingNumber'
 import { useRouteTransition } from './RouteTransitionProvider'
 import { soundscape } from '@/lib/soundscape'
 import type { NavPage, RadarCategory, RadarSignal, SiteData } from '@/lib/notion'
@@ -494,7 +495,7 @@ export default function RadarFeed({
                     TODAY
                   </div>
                   <div className="font-mono font-bold text-xl sm:text-2xl tabular-nums mt-0.5" style={{ color: 'var(--accent)' }}>
-                    +{stats.todayCount}
+                    <RollingNumber value={`+${stats.todayCount}`} />
                   </div>
                 </div>
 
@@ -509,7 +510,7 @@ export default function RadarFeed({
                     SIGNALS
                   </div>
                   <div className="font-mono font-bold text-xl sm:text-2xl tabular-nums mt-0.5" style={{ color: 'var(--ink-strong)' }}>
-                    {String(stats.total).padStart(2, '0')}
+                    <RollingNumber value={String(stats.total).padStart(2, '0')} />
                   </div>
                 </div>
 
@@ -525,7 +526,7 @@ export default function RadarFeed({
                     ALERTS
                   </div>
                   <div className="font-mono font-bold text-xl sm:text-2xl tabular-nums mt-0.5" style={{ color: 'var(--ink-strong)' }}>
-                    {String(stats.incidentCount).padStart(2, '0')}
+                    <RollingNumber value={String(stats.incidentCount).padStart(2, '0')} />
                   </div>
                 </div>
 
@@ -541,7 +542,7 @@ export default function RadarFeed({
                     PAPERS
                   </div>
                   <div className="font-mono font-bold text-xl sm:text-2xl tabular-nums mt-0.5" style={{ color: 'var(--ink-strong)' }}>
-                    {String(stats.paperCount).padStart(2, '0')}
+                    <RollingNumber value={String(stats.paperCount).padStart(2, '0')} />
                   </div>
                 </div>
               </div>
@@ -577,11 +578,11 @@ export default function RadarFeed({
             <div className="relative z-10 flex items-center gap-4 overflow-x-auto no-scrollbar py-0.5">
               {(
                 [
-                  { id: 'all', label: `全部 (${stats.total})` },
-                  { id: 'incident', label: `热点事件 (${stats.incidentCount})` },
-                  { id: 'x', label: `𝕏 深度帖 (${stats.xCount})` },
-                  { id: 'paper', label: `前沿论文 (${stats.paperCount})` }
-                ] as { id: FilterCategory; label: string }[]
+                  { id: 'all', name: '全部', count: stats.total },
+                  { id: 'incident', name: '热点事件', count: stats.incidentCount },
+                  { id: 'x', name: '𝕏 深度帖', count: stats.xCount },
+                  { id: 'paper', name: '前沿论文', count: stats.paperCount }
+                ] as { id: FilterCategory; name: string; count: number }[]
               ).map((tab) => (
                 <button
                   key={tab.id}
@@ -590,7 +591,7 @@ export default function RadarFeed({
                   data-active={categoryFilter === tab.id}
                   className="nav-tab text-xs py-1 whitespace-nowrap"
                 >
-                  {tab.label}
+                  {tab.name} (<RollingNumber value={tab.count} duration={650} />)
                 </button>
               ))}
             </div>
@@ -614,7 +615,9 @@ export default function RadarFeed({
                 }}
               >
                 <Star className="w-3 h-3" />
-                <span>仅看高优 ({stats.highCount})</span>
+                <span>
+                  仅看高优 (<RollingNumber value={stats.highCount} duration={650} />)
+                </span>
               </button>
 
               {/* View Mode Switch: Timeline vs Digest */}
@@ -697,7 +700,7 @@ export default function RadarFeed({
                 <div className="flex items-center justify-between gap-3 mb-4 px-1">
                   <div className="folio">{formatDayGroupLabel(dateKey)}</div>
                   <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--muted)' }}>
-                    {items.length} 条信号
+                    <RollingNumber value={items.length} duration={650} /> 条信号
                   </span>
                 </div>
 
@@ -964,7 +967,7 @@ export default function RadarFeed({
                   >
                     <div className="folio">{formatDayGroupLabel(dateKey)}</div>
                     <span className="text-[11px] font-mono" style={{ color: 'var(--muted)' }}>
-                      共 {items.length} 条简报
+                      共 <RollingNumber value={items.length} duration={650} /> 条简报
                     </span>
                   </div>
 

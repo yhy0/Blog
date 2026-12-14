@@ -12,6 +12,7 @@ import { useRouteTransition } from './RouteTransitionProvider'
 import AiOracleModal from './AiOracleModal'
 import CommentSection from './CommentSection'
 import PrecisionCursor from './PrecisionCursor'
+import RollingNumber from './RollingNumber'
 import CareerTimeline, { extractCareerTimeline } from './CareerTimeline'
 import { soundscape } from '@/lib/soundscape'
 
@@ -414,7 +415,7 @@ export default function NotionArticleView({
                     {pagePv > 0 && (
                       <span className="inline-flex items-center gap-1.5 font-mono">
                         <Eye className="w-3.5 h-3.5" />
-                        {pagePv.toLocaleString('en-US')} 阅读
+                        <RollingNumber value={pagePv.toLocaleString('en-US')} duration={760} /> 阅读
                       </span>
                     )}
                     {(post.wechatUrl || post.wechatReads) && (
@@ -427,14 +428,22 @@ export default function NotionArticleView({
                         >
                           <span>
                             {post.originPlatform ? `${post.originPlatform}首发` : '公众号原文'}
-                            {post.wechatReads ? ` · ${post.wechatReads.toLocaleString('en-US')} 阅读` : ''}
+                            {post.wechatReads ? (
+                              <>
+                                {' '}· <RollingNumber value={post.wechatReads.toLocaleString('en-US')} duration={760} /> 阅读
+                              </>
+                            ) : null}
                           </span>
                           <ArrowUpRight className="w-3 h-3" />
                         </a>
                       ) : (
                         <span className="inline-flex items-center gap-1 font-mono px-2.5 py-0.5 rounded-full bg-white/15 text-white/90">
                           {post.originPlatform ? `${post.originPlatform}首发` : '公众号'}
-                          {post.wechatReads ? ` · ${post.wechatReads.toLocaleString('en-US')} 阅读` : ''}
+                          {post.wechatReads ? (
+                            <>
+                              {' '}· <RollingNumber value={post.wechatReads.toLocaleString('en-US')} duration={760} /> 阅读
+                            </>
+                          ) : null}
                         </span>
                       )
                     )}
@@ -501,7 +510,7 @@ export default function NotionArticleView({
                       {pagePv > 0 && (
                         <span className="inline-flex items-center gap-1.5 font-mono">
                           <Eye className="w-3.5 h-3.5" />
-                          {pagePv.toLocaleString('en-US')} 阅读
+                          <RollingNumber value={pagePv.toLocaleString('en-US')} duration={760} /> 阅读
                         </span>
                       )}
                       {(post.wechatUrl || post.wechatReads) && (
@@ -515,7 +524,11 @@ export default function NotionArticleView({
                           >
                             <span>
                               {post.originPlatform ? `${post.originPlatform}首发` : '公众号原文'}
-                              {post.wechatReads ? ` · ${post.wechatReads.toLocaleString('en-US')} 阅读` : ''}
+                              {post.wechatReads ? (
+                                <>
+                                  {' '}· <RollingNumber value={post.wechatReads.toLocaleString('en-US')} duration={760} /> 阅读
+                                </>
+                              ) : null}
                             </span>
                             <ArrowUpRight className="w-3 h-3" />
                           </a>
@@ -525,7 +538,11 @@ export default function NotionArticleView({
                             style={{ border: '1px solid var(--rule)', color: 'var(--accent)' }}
                           >
                             {post.originPlatform ? `${post.originPlatform}首发` : '公众号'}
-                            {post.wechatReads ? ` · ${post.wechatReads.toLocaleString('en-US')} 阅读` : ''}
+                            {post.wechatReads ? (
+                              <>
+                                {' '}· <RollingNumber value={post.wechatReads.toLocaleString('en-US')} duration={760} /> 阅读
+                              </>
+                            ) : null}
                           </span>
                         )
                       )}

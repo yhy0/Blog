@@ -26,6 +26,7 @@ import SiteHeader, { type NavSection } from './SiteHeader'
 import AiOracleModal from './AiOracleModal'
 import ScrambleText from './ScrambleText'
 import Magnetic from './Magnetic'
+import RollingNumber from './RollingNumber'
 import { useRouteTransition } from './RouteTransitionProvider'
 import { soundscape } from '@/lib/soundscape'
 import type { NavPage, SiteData, WorkItem } from '@/lib/notion'
@@ -512,7 +513,7 @@ export default function WorksShowcase({
                     WORKS
                   </div>
                   <div className="font-mono font-bold text-xl sm:text-2xl tabular-nums mt-0.5" style={{ color: 'var(--ink-strong)' }}>
-                    {String(aggregateStats.count).padStart(2, '0')}
+                    <RollingNumber value={String(aggregateStats.count).padStart(2, '0')} />
                   </div>
                 </div>
 
@@ -528,7 +529,7 @@ export default function WorksShowcase({
                     STARS
                   </div>
                   <div className="font-mono font-bold text-xl sm:text-2xl tabular-nums mt-0.5" style={{ color: 'var(--ink-strong)' }}>
-                    {formatCompact(aggregateStats.stars)}
+                    <RollingNumber value={formatCompact(aggregateStats.stars)} />
                   </div>
                 </div>
 
@@ -544,7 +545,7 @@ export default function WorksShowcase({
                     FORKS
                   </div>
                   <div className="font-mono font-bold text-xl sm:text-2xl tabular-nums mt-0.5" style={{ color: 'var(--ink-strong)' }}>
-                    {formatCompact(aggregateStats.forks)}
+                    <RollingNumber value={formatCompact(aggregateStats.forks)} />
                   </div>
                 </div>
 
@@ -683,7 +684,7 @@ export default function WorksShowcase({
                             }}
                           >
                             <Star className="w-3 h-3 fill-current" />
-                            {formatCompact(work.stars)}
+                            <RollingNumber value={formatCompact(work.stars)} duration={760} />
                           </span>
                         )}
                       </div>
@@ -751,7 +752,7 @@ export default function WorksShowcase({
                               style={{ color: 'var(--tab-ink)' }}
                             >
                               <GitFork className="w-3 h-3 opacity-80" />
-                              {formatCompact(work.forks)} Forks
+                              <RollingNumber value={formatCompact(work.forks)} duration={740} /> Forks
                             </span>
                           )}
                           {work.updatedAt && (
@@ -882,7 +883,7 @@ export default function WorksShowcase({
                 data-active={selectedCategory === '全部'}
                 className="nav-tab text-xs py-1 whitespace-nowrap"
               >
-                全部 ({allWorks.length})
+                全部 (<RollingNumber value={allWorks.length} duration={650} />)
               </button>
               {categories.map((cat) => (
                 <button
@@ -892,7 +893,7 @@ export default function WorksShowcase({
                   data-active={selectedCategory === cat.name}
                   className="nav-tab text-xs py-1 whitespace-nowrap"
                 >
-                  {cat.name} ({cat.count})
+                  {cat.name} (<RollingNumber value={cat.count} duration={650} />)
                 </button>
               ))}
             </div>
@@ -961,7 +962,7 @@ export default function WorksShowcase({
               />
             </span>
             <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--muted)' }}>
-              共展示 {isFiltering ? filteredWorks.length : galleryWorks.length} 件作品
+              共展示 <RollingNumber value={isFiltering ? filteredWorks.length : galleryWorks.length} duration={680} /> 件作品
             </span>
           </div>
 
@@ -1081,7 +1082,7 @@ export default function WorksShowcase({
                               }}
                             >
                               <Star className="w-2.5 h-2.5 fill-current" />
-                              {formatCompact(work.stars)}
+                              <RollingNumber value={formatCompact(work.stars)} duration={740} />
                             </span>
                           )}
                         </div>
@@ -1140,7 +1141,7 @@ export default function WorksShowcase({
                           {work.forks > 0 && (
                             <span className="inline-flex items-center gap-0.5 shrink-0 opacity-85">
                               <GitFork className="w-3 h-3" />
-                              {formatCompact(work.forks)}
+                              <RollingNumber value={formatCompact(work.forks)} duration={740} />
                             </span>
                           )}
                         </div>

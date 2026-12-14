@@ -1,0 +1,1101 @@
+'use client'
+
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import {
+  Activity,
+  ArrowLeft,
+  ArrowUpRight,
+  Command,
+  Globe,
+  Laptop,
+  Monitor,
+  RefreshCw,
+  Rss,
+  Smartphone,
+  Sparkles,
+  Terminal,
+  TrendingUp,
+  X
+} from 'lucide-react'
+import CinemaWorld, { type WorldMood } from './CinemaWorld'
+import KineticMatrix from './KineticMatrix'
+import PrecisionCursor from './PrecisionCursor'
+import SiteHeader, { type NavSection } from './SiteHeader'
+import AiOracleModal from './AiOracleModal'
+import ScrambleText from './ScrambleText'
+import RollingNumber from './RollingNumber'
+import { useRouteTransition } from './RouteTransitionProvider'
+import { soundscape } from '@/lib/soundscape'
+import type { NavPage, SiteData } from '@/lib/notion'
+import type { CreatorStats } from '@/lib/creatorStats'
+import type { TelemetryRegionItem, TelemetrySnapshot } from '@/lib/telemetry'
+
+interface TelemetryDashboardProps {
+  siteData: SiteData
+  initialTelemetry: TelemetrySnapshot
+  creatorStats: CreatorStats
+}
+
+// ============================================================
+// Lightweight Equirectangular Dotted World Map Generator
+// Continent bounding-polygon silhouettes on a 72x34 dot grid
+// ============================================================
+const CONTINENT_POLYGONS: [number, number][][] = [
+  // North America
+  [
+    [-168, 66], [-140, 70], [-115, 70], [-82, 65], [-60, 52], [-66, 44],
+    [-75, 35], [-81, 25], [-90, 21], [-97, 16], [-105, 19], [-117, 32],
+    [-125, 48], [-142, 60], [-162, 60]
+  ],
+  // Greenland
+  [[-52, 82], [-20, 82], [-22, 66], [-44, 60], [-56, 70]],
+  // South America
+  [
+    [-80, 10], [-62, 10], [-48, 0], [-35, -8], [-40, -23], [-54, -35],
+    [-66, -54], [-74, -52], [-72, -32], [-80, -14], [-81, -2]
+  ],
+  // Europe
+  [
+    [-10, 36], [4, 36], [16, 38], [28, 41], [40, 48], [56, 62],
+    [40, 70], [18, 70], [4, 62], [-8, 56], [-10, 44]
+  ],
+  // Africa
+  [
+    [-16, 16], [-6, 35], [10, 37], [32, 31], [43, 12], [51, 10],
+    [41, -10], [34, -26], [20, -35], [14, -24], [8, -4], [-14, 6]
+  ],
+  // Asia
+  [
+    [36, 42], [56, 46], [62, 66], [96, 74], [140, 72], [170, 66],
+    [160, 54], [142, 46], [130, 34], [122, 22], [108, 12], [100, 2],
+    [94, 16], [80, 8], [68, 22], [56, 24], [44, 14], [35, 30]
+  ],
+  // Japan
+  [[130, 31], [140, 35], [145, 44], [140, 44], [134, 36]],
+  // Indonesia / SE Asia Islands
+  [[96, 5], [118, 4], [128, -6], [112, -9], [104, -6]],
+  // Australia
+  [[114, -22], [130, -12], [146, -16], [154, -28], [148, -38], [134, -35], [116, -34]],
+  // New Zealand
+  [[167, -46], [178, -36], [176, -42], [169, -46]]
+]
+
+function pointInPolygon(x: number, y: number, poly: [number, number][]): boolean {
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0]
+    const yi = poly[i][1]
+    const xj = poly[j][0]
+    const yj = poly[j][1]
+    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-9) + xi
+    if (intersect) inside = !inside
+  }
+  return inside
+}
+
+function projectLonLat(lon: number, lat: number): { x: number; y: number } {
+  // Map lon [-175..180] -> [20..780], lat [78..-56] -> [18..362]
+  const x = 20 + ((lon + 175) / 355) * 760
+  const y = 18 + ((78 - lat) / 134) * 344
+  return { x, y }
+}
+
+const WORLD_MAP_DOTS: { x: number; y: number }[] = (() => {
+  const dots: { x: number; y: number }[] = []
+  for (let lat = 74; lat >= -54; lat -= 4.2) {
+    for (let lon = -170; lon <= 176; lon += 4.6) {
+      if (CONTINENT_POLYGONS.some((poly) => pointInPolygon(lon, lat, poly))) {
+        dots.push(projectLonLat(lon, lat))
+      }
+    }
+  }
+  return dots
+})()
+
+function renderOsIcon(name: string) {
+  const s = name.toLowerCase()
+  if (s.includes('ios') || s.includes('android') || s.includes('mobile')) {
+    return <Smartphone className="w-3.5 h-3.5 shrink-0" />
+  }
+  if (s.includes('linux')) {
+    return <Terminal className="w-3.5 h-3.5 shrink-0" />
+  }
+  if (s.includes('mac')) {
+    return <Laptop className="w-3.5 h-3.5 shrink-0" />
+  }
+  return <Monitor className="w-3.5 h-3.5 shrink-0" />
+}
+
+function formatCompact(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return '0'
+  if (n >= 10000) return `${(n / 10000).toFixed(1)}w`
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`
+  return n.toLocaleString('en-US')
+}
+
+export default function TelemetryDashboard({
+  siteData,
+  initialTelemetry,
+  creatorStats
+}: TelemetryDashboardProps) {
+  const { navigate } = useRouteTransition()
+  const progressRef = useRef(0.32)
+
+  const [mood, setMood] = useState<WorldMood>('dusk')
+  const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(initialTelemetry)
+  const [refreshing, setRefreshing] = useState(false)
+  const [clientTab, setClientTab] = useState<'os' | 'browser'>('os')
+  const [hoveredRegion, setHoveredRegion] = useState<TelemetryRegionItem | null>(null)
+  const [cmdOpen, setCmdOpen] = useState(false)
+  const [aiOpen, setAiOpen] = useState(false)
+  const [cmdSearch, setCmdSearch] = useState('')
+
+  const siteCfg = siteData.config
+  const customNavPages = useMemo(
+    () => (siteCfg.customMenu ? (siteData.pages || []).slice(0, 5) : []),
+    [siteData.pages, siteCfg.customMenu]
+  )
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem('fireline-world-mood')
+    if (saved === 'celadon' || saved === 'sumi' || saved === 'dusk') {
+      setMood(saved)
+    }
+
+    const onScroll = () => {
+      const h = Math.max(document.documentElement.scrollHeight - window.innerHeight, 1)
+      const p = Math.min(Math.max(window.scrollY / h, 0), 1)
+      progressRef.current = 0.24 + p * 0.56
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setAiOpen(false)
+        setCmdOpen((prev) => !prev)
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+        e.preventDefault()
+        setCmdOpen(false)
+        setAiOpen((prev) => !prev)
+      } else if (e.key === 'Escape') {
+        setCmdOpen(false)
+        setAiOpen(false)
+      }
+    }
+
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [])
+
+  const refreshTelemetry = async () => {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      const res = await fetch('/api/telemetry', { cache: 'no-store' })
+      if (res.ok) {
+        const json = (await res.json()) as TelemetrySnapshot
+        if (json?.fetchedAt) setTelemetry(json)
+      }
+    } catch {
+      // ignore transient network errors
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  // Auto-refresh realtime telemetry every 60s
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      refreshTelemetry()
+    }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const filteredCmdPosts = useMemo(() => {
+    const q = cmdSearch.trim().toLowerCase()
+    if (!q) return siteData.posts
+    return siteData.posts.filter(
+      (p) =>
+        p.title.toLowerCase().includes(q) ||
+        p.summary.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        p.tags.some((t) => t.toLowerCase().includes(q))
+    )
+  }, [siteData.posts, cmdSearch])
+
+  const selectMood = (next: WorldMood) => {
+    setMood(next)
+    window.localStorage.setItem('fireline-world-mood', next)
+    soundscape.playChime(0.35)
+  }
+
+  const handleBackHome = () => {
+    navigate('/', {
+      title: siteCfg.title || '剑仙',
+      subtitle: '返回首页',
+      direction: 'pull-out'
+    })
+  }
+
+  const handleSelectSection = (section: NavSection) => {
+    const labelMap: Record<NavSection, string> = {
+      posts: '文稿',
+      archive: '归档',
+      tags: '标签'
+    }
+    navigate(`/?view=${section}`, {
+      title: labelMap[section],
+      subtitle: '返回画卷',
+      direction: 'pull-out'
+    })
+  }
+
+  const handleOpenWorks = () => {
+    navigate('/works', {
+      title: '开源作品陈列柜',
+      subtitle: 'WORKS SHOWCASE',
+      direction: 'shift'
+    })
+  }
+
+  const handleOpenRadar = () => {
+    navigate('/radar', {
+      title: '观澜雷达 · 情报流',
+      subtitle: 'GROK SIGNAL RADAR',
+      direction: 'shift'
+    })
+  }
+
+  const handleOpenNavPage = (pg: NavPage) => {
+    if (pg.externalUrl) {
+      window.open(pg.externalUrl, '_blank', 'noopener,noreferrer')
+      return
+    }
+    const norm = (pg.slug || '').replace(/^\/+|\/+$/g, '').toLowerCase()
+    if (norm === 'works' || norm === 'projects' || norm === 'portfolio') {
+      handleOpenWorks()
+      return
+    }
+    if (norm === 'radar' || norm === 'intel' || norm === 'signal' || norm === 'signals') {
+      handleOpenRadar()
+      return
+    }
+    navigate(`/post/${encodeURIComponent(pg.slug || pg.id)}`, {
+      title: pg.title,
+      subtitle: '页面',
+      direction: 'shift'
+    })
+  }
+
+  const handleGlassMove = (e: MouseEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    e.currentTarget.style.setProperty('--gx', `${e.clientX - rect.left}px`)
+    e.currentTarget.style.setProperty('--gy', `${e.clientY - rect.top}px`)
+  }
+
+  const isDusk = mood === 'dusk'
+
+  // Prepare SVG smooth area chart from dailyTrend
+  const chartData = useMemo(() => {
+    const points = telemetry.dailyTrend.slice(-14)
+    if (points.length < 2) return null
+    const maxVal = Math.max(...points.map((p) => p.pageViews || p.visits), 4)
+    const width = 460
+    const height = 210
+    const padL = 36
+    const padR = 16
+    const padT = 18
+    const padB = 30
+    const innerW = width - padL - padR
+    const innerH = height - padT - padB
+
+    const coords = points.map((pt, i) => {
+      const val = pt.pageViews || pt.visits
+      const x = padL + (i / (points.length - 1)) * innerW
+      const y = padT + innerH - (val / maxVal) * innerH
+      return { x, y, val, label: pt.label, date: pt.date }
+    })
+
+    // Catmull-Rom / quadratic smooth path
+    let lineD = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`
+    for (let i = 1; i < coords.length; i++) {
+      const prev = coords[i - 1]
+      const cur = coords[i]
+      const cx = ((prev.x + cur.x) / 2).toFixed(1)
+      lineD += ` C ${cx} ${prev.y.toFixed(1)}, ${cx} ${cur.y.toFixed(1)}, ${cur.x.toFixed(1)} ${cur.y.toFixed(1)}`
+    }
+    const baseY = padT + innerH
+    const areaD = `${lineD} L ${coords[coords.length - 1].x.toFixed(1)} ${baseY} L ${coords[0].x.toFixed(1)} ${baseY} Z`
+
+    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => ({
+      y: padT + innerH - ratio * innerH,
+      label: formatCompact(Math.round(maxVal * ratio))
+    }))
+
+    const xLabels = [
+      coords[0],
+      coords[Math.floor(coords.length / 2)],
+      coords[coords.length - 1]
+    ]
+
+    return { width, height, padL, innerW, baseY, coords, lineD, areaD, yTicks, xLabels, maxVal }
+  }, [telemetry.dailyTrend])
+
+  const topRegions = telemetry.regions.slice(0, 6)
+  const maxRegionCount = Math.max(topRegions[0]?.count || 1, 1)
+  const totalRegionCount = useMemo(
+    () => telemetry.regions.reduce((sum, r) => sum + r.count, 0) || 1,
+    [telemetry.regions]
+  )
+
+  const clientItems = clientTab === 'os' ? telemetry.operatingSystems : telemetry.browsers
+  const maxClientCount = Math.max(clientItems[0]?.count || 1, 1)
+
+  const sourceLabel =
+    telemetry.sources.ga4 && telemetry.sources.cloudflare
+      ? 'GA4 + CLOUDFLARE · LIVE'
+      : telemetry.sources.ga4
+        ? 'GOOGLE ANALYTICS 4 · LIVE'
+        : telemetry.sources.cloudflare
+          ? 'CLOUDFLARE EDGE · LIVE'
+          : 'AWAITING TELEMETRY DATA'
+
+  return (
+    <div
+      className={`relative min-h-screen transition-colors duration-700 mood-${mood}`}
+      style={{ color: 'var(--ink)' }}
+    >
+      <CinemaWorld mood={mood} progressRef={progressRef} mode="article" />
+      <KineticMatrix mood={mood} progressRef={progressRef} />
+      <PrecisionCursor />
+
+      <SiteHeader
+        mood={mood}
+        onSelectMood={selectMood}
+        config={siteCfg}
+        customNavPages={customNavPages}
+        elevated={true}
+        onLogoClick={handleBackHome}
+        onSelectSection={handleSelectSection}
+        onOpenWorks={handleOpenWorks}
+        onOpenRadar={handleOpenRadar}
+        onOpenNavPage={handleOpenNavPage}
+        onOpenAi={() => setAiOpen(true)}
+        onOpenSearch={() => setCmdOpen(true)}
+      />
+
+      <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-8 pt-24 sm:pt-28 pb-28 scene-dolly-in">
+        {/* Top Header Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5 px-1">
+          <button
+            type="button"
+            onClick={handleBackHome}
+            data-cursor="action"
+            className="inline-flex items-center gap-1.5 text-xs font-print tracking-[0.12em] transition hover:opacity-75"
+            style={{ color: 'var(--muted)' }}
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            返回首页
+          </button>
+
+          <div className="flex items-center gap-2.5">
+            <span
+              className="inline-flex items-center gap-2 text-[10px] font-mono tracking-[0.16em] uppercase px-3 py-1 rounded-full"
+              style={{
+                border: '1px solid var(--rule-strong)',
+                color: 'var(--tab-ink)',
+                backgroundColor: isDusk ? 'rgba(10,13,20,0.52)' : 'rgba(255,255,255,0.65)'
+              }}
+            >
+              <span className="relative flex items-center justify-center w-2 h-2">
+                <span
+                  className="radar-pulse-ring absolute inset-0 rounded-full"
+                  style={{ backgroundColor: telemetry.ok ? '#22c55e' : 'var(--accent)' }}
+                />
+                <span
+                  className="relative w-1.5 h-1.5 rounded-full"
+                  style={{
+                    backgroundColor: telemetry.ok ? '#22c55e' : 'var(--accent)',
+                    boxShadow: `0 0 8px ${telemetry.ok ? '#22c55e' : 'var(--accent)'}`
+                  }}
+                />
+              </span>
+              {sourceLabel}
+            </span>
+
+            <button
+              type="button"
+              onClick={refreshTelemetry}
+              disabled={refreshing}
+              data-cursor="action"
+              title="立即刷新遥测数据"
+              className="inline-flex items-center gap-1.5 text-[11px] font-mono px-3 py-1 rounded-full transition hover:border-[var(--accent)]"
+              style={{
+                border: '1px solid var(--rule-strong)',
+                color: 'var(--tab-ink)'
+              }}
+            >
+              <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
+              <span>刷新</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Upper 2-Column Showcase: Traffic Trend (5 cols) + Global Realtime Map (7 cols) */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-5">
+          {/* Left (5 cols): 14-Day Traffic Curve */}
+          <div
+            onMouseMove={handleGlassMove}
+            className="mac-glass blade-card lg:col-span-5 rounded-[26px] p-5 sm:p-6 flex flex-col justify-between"
+          >
+            <span className="blade-edge-sweep" aria-hidden="true" />
+            <span className="blade-corner blade-corner-tl" aria-hidden="true" />
+            <span className="blade-corner blade-corner-br" aria-hidden="true" />
+
+            <div className="relative z-10">
+              <div className="flex items-start justify-between gap-3 mb-5">
+                <div>
+                  <h1
+                    className="font-print font-bold text-lg sm:text-xl tracking-[0.04em]"
+                    style={{ color: 'var(--ink-strong)' }}
+                  >
+                    全站访问走势
+                  </h1>
+                  <p className="text-xs font-mono mt-1" style={{ color: 'var(--muted)' }}>
+                    {siteCfg.link ? siteCfg.link.replace(/^https?:\/\//, '') : 'fireline.fun'} · 近 {telemetry.days} 天聚合
+                  </p>
+                </div>
+
+                <span
+                  className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold px-3 py-1 rounded-full shrink-0"
+                  style={{
+                    color: 'var(--accent)',
+                    backgroundColor: isDusk ? 'rgba(240,156,82,0.14)' : 'rgba(184,59,38,0.08)',
+                    border: '1px solid var(--rule-strong)'
+                  }}
+                >
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <RollingNumber value={formatCompact(telemetry.totalPageViews)} duration={820} />
+                </span>
+              </div>
+
+              {/* Glowing Smooth Area Chart */}
+              <div className="relative w-full">
+                {chartData ? (
+                  <svg
+                    viewBox={`0 0 ${chartData.width} ${chartData.height}`}
+                    className="w-full h-52 overflow-visible"
+                    role="img"
+                    aria-label="近 14 天全站访问量走势图"
+                  >
+                    <defs>
+                      <linearGradient id="telemetryAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.34" />
+                        <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.01" />
+                      </linearGradient>
+                    </defs>
+
+                    {/* Horizontal Grid Lines + Y Labels */}
+                    {chartData.yTicks.map((t, idx) => (
+                      <g key={idx}>
+                        <line
+                          x1={chartData.padL}
+                          y1={t.y}
+                          x2={chartData.width - 16}
+                          y2={t.y}
+                          stroke="var(--rule)"
+                          strokeWidth="1"
+                        />
+                        <text
+                          x={chartData.padL - 8}
+                          y={t.y + 3}
+                          textAnchor="end"
+                          fontSize="10"
+                          fill="var(--muted)"
+                          className="font-mono"
+                        >
+                          {t.label}
+                        </text>
+                      </g>
+                    ))}
+
+                    {/* Area + Curve */}
+                    <path d={chartData.areaD} fill="url(#telemetryAreaGrad)" />
+                    <path
+                      d={chartData.lineD}
+                      fill="none"
+                      stroke="var(--accent)"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                    />
+
+                    {/* Key Data Points */}
+                    {chartData.coords.map((pt, idx) => {
+                      const isEdge = idx === 0 || idx === chartData.coords.length - 1 || idx === Math.floor(chartData.coords.length / 2)
+                      if (!isEdge) return null
+                      return (
+                        <circle
+                          key={pt.date}
+                          cx={pt.x}
+                          cy={pt.y}
+                          r={idx === chartData.coords.length - 1 ? 4 : 3}
+                          fill={isDusk ? '#0c0d10' : '#ffffff'}
+                          stroke="var(--accent)"
+                          strokeWidth="2"
+                        />
+                      )
+                    })}
+
+                    {/* X Axis Labels */}
+                    {chartData.xLabels.map((pt, idx) => (
+                      <text
+                        key={pt.date}
+                        x={pt.x}
+                        y={chartData.height - 6}
+                        textAnchor={idx === 0 ? 'start' : idx === 2 ? 'end' : 'middle'}
+                        fontSize="10"
+                        fill="var(--muted)"
+                        className="font-mono"
+                      >
+                        {pt.label}
+                      </text>
+                    ))}
+                  </svg>
+                ) : (
+                  <div
+                    className="h-52 rounded-2xl flex flex-col items-center justify-center text-xs font-mono text-center px-4"
+                    style={{
+                      border: '1px dashed var(--rule-strong)',
+                      color: 'var(--muted)'
+                    }}
+                  >
+                    <Activity className="w-5 h-5 mb-2 opacity-60" style={{ color: 'var(--accent)' }} />
+                    暂无趋势曲线数据（部署至 Vercel 并配置 GA4 / Cloudflare 凭据后自动绘制）
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div
+              className="relative z-10 mt-5 pt-3.5 flex items-center justify-between text-xs font-mono"
+              style={{ borderTop: '1px solid var(--rule)', color: 'var(--muted)' }}
+            >
+              <span>
+                近 {telemetry.days} 天访客 ·{' '}
+                <strong style={{ color: 'var(--ink-strong)' }}>
+                  <RollingNumber value={formatCompact(telemetry.totalVisits)} duration={760} />
+                </strong>
+              </span>
+              <span>
+                GitHub Stars ·{' '}
+                <strong style={{ color: 'var(--accent)' }}>
+                  <RollingNumber value={formatCompact(creatorStats.github.totalStars)} duration={760} />
+                </strong>
+              </span>
+            </div>
+          </div>
+
+          {/* Right (7 cols): Global Realtime Visitors Dotted Map */}
+          <div
+            onMouseMove={handleGlassMove}
+            className="mac-glass blade-card lg:col-span-7 rounded-[26px] p-5 sm:p-6 flex flex-col justify-between"
+          >
+            <span className="blade-edge-sweep" aria-hidden="true" />
+            <span className="blade-corner blade-corner-tl" aria-hidden="true" />
+            <span className="blade-corner blade-corner-br" aria-hidden="true" />
+
+            <div className="relative z-10">
+              <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+                <div>
+                  <h2
+                    className="font-print font-bold text-lg sm:text-xl tracking-[0.04em]"
+                    style={{ color: 'var(--ink-strong)' }}
+                  >
+                    全球实时访问
+                  </h2>
+                  <p className="text-xs font-mono mt-1" style={{ color: 'var(--muted)' }}>
+                    按边缘地区与 GA4 汇总，不记录原始 IP 地址
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-4 text-[11px] font-mono" style={{ color: 'var(--tab-ink)' }}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />
+                    地区热度
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" style={{ boxShadow: '0 0 8px #34d399' }} />
+                    实时脉冲
+                  </span>
+                </div>
+              </div>
+
+              {/* Dotted World Map Viewport */}
+              <div
+                className="relative rounded-2xl overflow-hidden px-2 py-3"
+                style={{
+                  border: '1px solid var(--rule)',
+                  backgroundColor: isDusk ? 'rgba(8, 10, 15, 0.56)' : 'rgba(255, 255, 255, 0.52)'
+                }}
+              >
+                <svg
+                  viewBox="0 0 800 380"
+                  className="w-full h-52 sm:h-60 select-none"
+                  role="img"
+                  aria-label="全球访问热度点阵地图"
+                >
+                  {/* Subtle lat/lon reticle lines */}
+                  {[95, 190, 285].map((y) => (
+                    <line
+                      key={`lat-${y}`}
+                      x1="16"
+                      y1={y}
+                      x2="784"
+                      y2={y}
+                      stroke="var(--rule)"
+                      strokeDasharray="2 6"
+                      strokeWidth="0.7"
+                    />
+                  ))}
+                  {[200, 400, 600].map((x) => (
+                    <line
+                      key={`lon-${x}`}
+                      x1={x}
+                      y1="16"
+                      x2={x}
+                      y2="364"
+                      stroke="var(--rule)"
+                      strokeDasharray="2 6"
+                      strokeWidth="0.7"
+                    />
+                  ))}
+
+                  {/* Continent Dot Matrix */}
+                  <g fill="var(--ink)" opacity={isDusk ? 0.2 : 0.16}>
+                    {WORLD_MAP_DOTS.map((d, i) => (
+                      <circle key={i} cx={d.x} cy={d.y} r="1.55" />
+                    ))}
+                  </g>
+
+                  {/* Country Heat & Realtime Pulse Nodes */}
+                  {telemetry.regions.slice(0, 20).map((reg) => {
+                    const { x, y } = projectLonLat(reg.lon, reg.lat)
+                    const weight = Math.max(0.25, Math.min(1, reg.count / maxRegionCount))
+                    const r = 3.2 + weight * 3.2
+                    const isRt = Boolean(reg.realtime)
+
+                    return (
+                      <g
+                        key={reg.code}
+                        transform={`translate(${x.toFixed(1)}, ${y.toFixed(1)})`}
+                        className="cursor-pointer"
+                        onMouseEnter={() => setHoveredRegion(reg)}
+                        onMouseLeave={() => setHoveredRegion((cur) => (cur?.code === reg.code ? null : cur))}
+                      >
+                        {/* Outer aura */}
+                        <circle
+                          r={r * 2.4}
+                          fill={isRt ? '#34d399' : 'var(--accent)'}
+                          opacity={isRt ? 0.18 : 0.16}
+                        />
+                        {isRt && (
+                          <circle
+                            r={r * 1.9}
+                            fill="none"
+                            stroke="#34d399"
+                            strokeWidth="1.2"
+                            className="radar-pulse-ring"
+                          />
+                        )}
+                        <circle
+                          r={r}
+                          fill={isRt ? '#34d399' : 'var(--accent)'}
+                          stroke={isDusk ? '#0c0d10' : '#ffffff'}
+                          strokeWidth="1.2"
+                        />
+                      </g>
+                    )
+                  })}
+                </svg>
+
+                {/* Hover Tooltip */}
+                {hoveredRegion && (
+                  <div
+                    className="pointer-events-none absolute top-3 left-3 rounded-xl px-3 py-2 text-xs font-mono backdrop-blur-md shadow-lg"
+                    style={{
+                      backgroundColor: isDusk ? 'rgba(12,14,20,0.88)' : 'rgba(255,255,255,0.92)',
+                      border: '1px solid var(--rule-strong)',
+                      color: 'var(--ink-strong)'
+                    }}
+                  >
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      <span>{hoveredRegion.flag}</span>
+                      <span>{hoveredRegion.name}</span>
+                      {hoveredRegion.realtime && (
+                        <span className="text-[10px] text-emerald-400">· LIVE</span>
+                      )}
+                    </div>
+                    <div className="text-[11px] mt-0.5" style={{ color: 'var(--muted)' }}>
+                      {hoveredRegion.count.toLocaleString('en-US')} 访客 ·{' '}
+                      {Math.round((hoveredRegion.count / totalRegionCount) * 100)}%
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div
+              className="relative z-10 mt-5 pt-3.5 flex items-center justify-between text-xs font-mono"
+              style={{ borderTop: '1px solid var(--rule)', color: 'var(--muted)' }}
+            >
+              <span>
+                覆盖国家与地区 ·{' '}
+                <strong style={{ color: 'var(--ink-strong)' }}>
+                  <RollingNumber value={telemetry.countryCount} duration={760} />
+                </strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                当前在线{' '}
+                <strong style={{ color: 'var(--ink-strong)' }}>
+                  <RollingNumber value={telemetry.onlineNow} duration={720} />
+                </strong>{' '}
+                人
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* Lower 3-Column Breakdown Grid: Top Regions + OS/Browser + Realtime Events */}
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {/* Card 1: Top Visiting Regions */}
+          <div
+            onMouseMove={handleGlassMove}
+            className="mac-glass blade-card rounded-[24px] p-5 sm:p-6 flex flex-col justify-between"
+          >
+            <span className="blade-edge-sweep" aria-hidden="true" />
+            <div className="relative z-10">
+              <div className="flex items-center justify-between mb-5">
+                <h3
+                  className="font-print font-bold text-sm tracking-[0.08em]"
+                  style={{ color: 'var(--ink-strong)' }}
+                >
+                  热门访问地区
+                </h3>
+                <Globe className="w-3.5 h-3.5 opacity-60" style={{ color: 'var(--accent)' }} />
+              </div>
+
+              {topRegions.length === 0 ? (
+                <div className="py-10 text-center text-xs font-mono" style={{ color: 'var(--muted)' }}>
+                  暂无地区分布数据
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {topRegions.map((reg) => {
+                    const pct = Math.max(6, Math.round((reg.count / maxRegionCount) * 100))
+                    return (
+                      <div key={reg.code}>
+                        <div className="flex items-center justify-between text-xs mb-1.5">
+                          <span className="inline-flex items-center gap-2 font-medium" style={{ color: 'var(--ink-strong)' }}>
+                            <span className="text-sm leading-none">{reg.flag}</span>
+                            <span>{reg.name}</span>
+                          </span>
+                          <span className="font-mono font-semibold tabular-nums" style={{ color: 'var(--ink-strong)' }}>
+                            <RollingNumber value={reg.count} duration={760} />
+                          </span>
+                        </div>
+                        <div
+                          className="h-1 rounded-full overflow-hidden"
+                          style={{ backgroundColor: 'var(--rule)' }}
+                        >
+                          <div
+                            className="h-full rounded-full transition-all duration-700 ease-out"
+                            style={{
+                              width: `${pct}%`,
+                              background: 'linear-gradient(90deg, var(--accent), #ffd39b)'
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Card 2: Operating Systems / Browsers Toggle */}
+          <div
+            onMouseMove={handleGlassMove}
+            className="mac-glass blade-card rounded-[24px] p-5 sm:p-6 flex flex-col justify-between"
+          >
+            <span className="blade-edge-sweep" aria-hidden="true" />
+            <div className="relative z-10">
+              <div className="flex items-center justify-between mb-5">
+                <div
+                  className="inline-flex items-center rounded-full p-0.5 text-[11px] font-print"
+                  style={{
+                    border: '1px solid var(--rule-strong)',
+                    backgroundColor: isDusk ? 'rgba(10,13,20,0.5)' : 'rgba(255,255,255,0.55)'
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setClientTab('os')}
+                    className="px-3 py-1 rounded-full transition"
+                    style={{
+                      backgroundColor: clientTab === 'os' ? 'var(--accent)' : 'transparent',
+                      color: clientTab === 'os' ? (isDusk ? '#14110e' : '#ffffff') : 'var(--tab-ink)',
+                      fontWeight: clientTab === 'os' ? 600 : 400
+                    }}
+                  >
+                    操作系统
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClientTab('browser')}
+                    className="px-3 py-1 rounded-full transition"
+                    style={{
+                      backgroundColor: clientTab === 'browser' ? 'var(--accent)' : 'transparent',
+                      color: clientTab === 'browser' ? (isDusk ? '#14110e' : '#ffffff') : 'var(--tab-ink)',
+                      fontWeight: clientTab === 'browser' ? 600 : 400
+                    }}
+                  >
+                    浏览器
+                  </button>
+                </div>
+                <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+                  TOP 6
+                </span>
+              </div>
+
+              {clientItems.length === 0 ? (
+                <div className="py-10 text-center text-xs font-mono" style={{ color: 'var(--muted)' }}>
+                  暂无设备与浏览器数据
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {clientItems.slice(0, 6).map((item) => {
+                    const pct = Math.max(6, Math.round((item.count / maxClientCount) * 100))
+                    return (
+                      <div key={`${clientTab}-${item.name}`}>
+                        <div className="flex items-center justify-between text-xs mb-1.5">
+                          <span className="inline-flex items-center gap-2 font-mono" style={{ color: 'var(--ink-strong)' }}>
+                            <span style={{ color: 'var(--muted)' }}>{renderOsIcon(item.name)}</span>
+                            <span>{item.name}</span>
+                          </span>
+                          <span className="font-mono font-semibold tabular-nums" style={{ color: 'var(--ink-strong)' }}>
+                            <RollingNumber value={item.count} duration={760} />
+                          </span>
+                        </div>
+                        <div
+                          className="h-1 rounded-full overflow-hidden"
+                          style={{ backgroundColor: 'var(--rule)' }}
+                        >
+                          <div
+                            className="h-full rounded-full transition-all duration-700 ease-out"
+                            style={{
+                              width: `${pct}%`,
+                              background: 'linear-gradient(90deg, var(--accent), #ffd39b)'
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Card 3: Realtime Visit Stream */}
+          <div
+            onMouseMove={handleGlassMove}
+            className="mac-glass blade-card rounded-[24px] p-5 sm:p-6 flex flex-col justify-between"
+          >
+            <span className="blade-edge-sweep" aria-hidden="true" />
+            <div className="relative z-10">
+              <div className="flex items-center justify-between mb-5">
+                <h3
+                  className="font-print font-bold text-sm tracking-[0.08em]"
+                  style={{ color: 'var(--ink-strong)' }}
+                >
+                  实时访问动态
+                </h3>
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-mono text-emerald-400">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  STREAM
+                </span>
+              </div>
+
+              {telemetry.liveEvents.length === 0 ? (
+                <div className="py-10 text-center text-xs font-mono" style={{ color: 'var(--muted)' }}>
+                  近期暂无实时访客记录
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {telemetry.liveEvents.slice(0, 6).map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="flex items-center justify-between gap-2 text-xs py-1.5"
+                      style={{ borderBottom: '1px dashed var(--rule)' }}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{
+                            backgroundColor: ev.minutesAgo <= 5 ? '#34d399' : 'var(--accent)',
+                            boxShadow: ev.minutesAgo <= 5 ? '0 0 6px #34d399' : undefined
+                          }}
+                        />
+                        <span className="text-sm leading-none shrink-0">{ev.flag}</span>
+                        <span className="truncate font-medium" style={{ color: 'var(--ink-strong)' }}>
+                          {ev.countryName}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 text-[11px] font-mono" style={{ color: 'var(--muted)' }}>
+                        <span
+                          className="px-1.5 py-0.5 rounded text-[10px]"
+                          style={{
+                            border: '1px solid var(--rule)',
+                            color: 'var(--tab-ink)'
+                          }}
+                        >
+                          {ev.os}
+                        </span>
+                        <span className="tabular-nums">{ev.timeLabel}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Footer */}
+        <footer
+          className="mt-16 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs"
+          style={{
+            borderTop: '1px solid var(--rule)',
+            color: 'var(--muted)'
+          }}
+        >
+          <span className="font-print tracking-[0.16em]">
+            © {siteCfg.since || '2023'} 剑仙 · 全网遥测 · 数据校准于 {telemetry.fetchedAt.slice(11, 19)} UTC
+          </span>
+          <div className="flex items-center gap-4 font-mono">
+            <button type="button" onClick={handleBackHome} className="hover:underline">
+              返回首页
+            </button>
+            <a href="/rss.xml" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">
+              <Rss className="w-3 h-3" />
+              RSS
+            </a>
+            <span className="inline-flex items-center gap-1 opacity-70">
+              <Sparkles className="w-3 h-3" />
+              Privacy-first
+            </span>
+          </div>
+        </footer>
+      </main>
+
+      <AiOracleModal
+        open={aiOpen}
+        onClose={() => setAiOpen(false)}
+        siteData={siteData}
+        onOpenPost={(slugOrId) => {
+          setAiOpen(false)
+          const found = siteData.posts.find((p) => (p.slug || p.id) === slugOrId)
+          if (found?.externalUrl) {
+            window.open(found.externalUrl, '_blank', 'noopener,noreferrer')
+            return
+          }
+          navigate(`/post/${encodeURIComponent(slugOrId)}`, {
+            title: found?.title,
+            subtitle: found?.category,
+            direction: 'push-in'
+          })
+        }}
+      />
+
+      {cmdOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] px-4 bg-black/25 backdrop-blur-sm"
+          onClick={() => setCmdOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onMouseMove={handleGlassMove}
+            className="mac-glass w-full max-w-xl rounded-[26px] p-5"
+          >
+            <div
+              className="relative z-10 flex items-center gap-3 pb-3.5"
+              style={{ borderBottom: '1px solid var(--rule)' }}
+            >
+              <Command className="w-4 h-4 opacity-60" />
+              <input
+                autoFocus
+                type="text"
+                value={cmdSearch}
+                onChange={(e) => setCmdSearch(e.target.value)}
+                placeholder="快速检索文章标题、分类或标签..."
+                className="flex-1 bg-transparent text-sm focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setCmdOpen(false)}
+                className="p-1 rounded-full hover:opacity-70"
+                aria-label="关闭检索"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="relative z-10 max-h-[48vh] overflow-y-auto mt-2 divide-y divide-current/10">
+              {filteredCmdPosts.slice(0, 8).map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => {
+                    setCmdOpen(false)
+                    if (p.externalUrl) {
+                      window.open(p.externalUrl, '_blank', 'noopener,noreferrer')
+                      return
+                    }
+                    navigate(`/post/${encodeURIComponent(p.slug || p.id)}`, {
+                      title: p.title,
+                      subtitle: p.category,
+                      direction: 'shift'
+                    })
+                  }}
+                  className="w-full text-left py-3 px-2.5 rounded-xl hover:bg-current/5 flex items-center justify-between gap-4 transition"
+                >
+                  <div className="min-w-0">
+                    <div className="font-print font-semibold text-sm truncate">
+                      {p.title}
+                    </div>
+                    <div className="text-[11px] opacity-65 mt-0.5">
+                      {p.category} · {p.date}
+                    </div>
+                  </div>
+                  <ArrowUpRight className="w-3.5 h-3.5 opacity-50 shrink-0" />
+                </button>
+              ))}
+              {filteredCmdPosts.length === 0 && (
+                <div className="py-10 text-center text-xs opacity-60">
+                  没有找到匹配的文章
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

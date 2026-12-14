@@ -20,6 +20,7 @@ import CreatorHub from './CreatorHub'
 import RadarTicker from './RadarTicker'
 import ScrambleText from './ScrambleText'
 import Magnetic from './Magnetic'
+import RollingNumber from './RollingNumber'
 import SwordSlogan from './SwordSlogan'
 import AiOracleModal from './AiOracleModal'
 import SiteHeader, { type NavSection } from './SiteHeader'
@@ -451,7 +452,7 @@ export default function BlogExperience({
               className="fixed left-6 bottom-7 text-[10px] font-mono tracking-[0.22em]"
               style={{ color: 'var(--muted)' }}
             >
-              LIGHT · BLADE · {String(siteData.totalCount).padStart(2, '0')} ARCHIVES
+              LIGHT · BLADE · <RollingNumber value={String(siteData.totalCount).padStart(2, '0')} duration={760} /> ARCHIVES
             </span>
           </div>
 
@@ -593,7 +594,7 @@ export default function BlogExperience({
                       data-active={selectedCategory === '全部'}
                       className="nav-tab text-xs py-1 whitespace-nowrap"
                     >
-                      全部 ({siteData.totalCount})
+                      全部 (<RollingNumber value={siteData.totalCount} duration={680} />)
                     </button>
                     {siteData.categories.map((cat) => (
                       <button
@@ -602,7 +603,7 @@ export default function BlogExperience({
                         data-active={selectedCategory === cat.name}
                         className="nav-tab text-xs py-1 whitespace-nowrap"
                       >
-                        {cat.name} ({cat.count})
+                        {cat.name} (<RollingNumber value={cat.count} duration={680} />)
                       </button>
                     ))}
                   </div>
@@ -707,7 +708,16 @@ export default function BlogExperience({
                                       : post.originPlatform
                                         ? `${post.originPlatform}首发`
                                         : '公众号'}
-                                    {post.wechatReads ? ` · ${post.wechatReads >= 1000 ? `${(post.wechatReads / 1000).toFixed(1)}k` : post.wechatReads} 阅读` : ''}
+                                    {post.wechatReads ? (
+                                      <>
+                                        {' '}·{' '}
+                                        <RollingNumber
+                                          value={post.wechatReads >= 1000 ? `${(post.wechatReads / 1000).toFixed(1)}k` : post.wechatReads}
+                                          duration={700}
+                                        />{' '}
+                                        阅读
+                                      </>
+                                    ) : null}
                                     {post.externalUrl && <ArrowUpRight className="w-3 h-3" />}
                                   </span>
                                 </>
@@ -785,7 +795,7 @@ export default function BlogExperience({
                     className="mac-glass px-5 py-2 rounded-full text-xs font-print tracking-widest"
                   >
                     <span className="relative z-10">
-                      继续滚动加载更多 ({displayedPosts.length} / {filteredPosts.length})
+                      继续滚动加载更多 (<RollingNumber value={displayedPosts.length} duration={600} /> / <RollingNumber value={filteredPosts.length} duration={600} />)
                     </span>
                   </button>
                 </div>
@@ -806,7 +816,7 @@ export default function BlogExperience({
                       className="font-print font-black text-2xl sm:text-3xl tracking-[0.06em]"
                       style={{ color: 'var(--ink-strong)' }}
                     >
-                      文章归档（共 {siteData.totalCount} 篇）
+                      文章归档（共 <RollingNumber value={siteData.totalCount} duration={760} /> 篇）
                     </h2>
                   </div>
                   <button
@@ -826,10 +836,10 @@ export default function BlogExperience({
                           className="font-print font-black text-2xl tracking-wider"
                           style={{ color: 'var(--ink-strong)' }}
                         >
-                          {year}
+                          <RollingNumber value={year} duration={720} />
                         </span>
                         <span className="text-xs font-mono" style={{ color: 'var(--muted)' }}>
-                          {posts.length} 篇
+                          <RollingNumber value={posts.length} duration={680} /> 篇
                         </span>
                       </div>
                       <div
@@ -885,7 +895,7 @@ export default function BlogExperience({
                       className="font-print font-black text-2xl sm:text-3xl tracking-[0.06em]"
                       style={{ color: 'var(--ink-strong)' }}
                     >
-                      全部标签（{siteData.tags.length}）
+                      全部标签（<RollingNumber value={siteData.tags.length} duration={760} />）
                     </h2>
                   </div>
                   <button
@@ -905,7 +915,9 @@ export default function BlogExperience({
                     className="tag-chip tag-chip-interactive px-3.5 py-1.5 rounded-full text-xs"
                   >
                     <span>全部</span>
-                    <span className="opacity-75 text-[11px] ml-0.5">({siteData.totalCount})</span>
+                    <span className="opacity-75 text-[11px] ml-0.5">
+                      (<RollingNumber value={siteData.totalCount} duration={650} />)
+                    </span>
                   </button>
                   {siteData.tags.map((tag) => {
                     const active = selectedTag === tag.name
@@ -919,7 +931,9 @@ export default function BlogExperience({
                       >
                         <span className="tag-hash">#</span>
                         <span>{tag.name}</span>
-                        <span className="opacity-75 text-[11px] ml-0.5">({tag.count})</span>
+                        <span className="opacity-75 text-[11px] ml-0.5">
+                          (<RollingNumber value={tag.count} duration={650} />)
+                        </span>
                       </button>
                     )
                   })}

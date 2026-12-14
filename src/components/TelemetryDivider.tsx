@@ -1,7 +1,7 @@
 'use client'
 
 import type { WorldMood } from './CinemaWorld'
-import ScrambleText from './ScrambleText'
+import RollingNumber from './RollingNumber'
 
 interface TelemetryDividerProps {
   mood: WorldMood
@@ -36,13 +36,12 @@ export default function TelemetryDivider({
             className="inline-block w-1.5 h-1.5 rounded-full"
             style={{ backgroundColor: 'var(--accent)' }}
           />
-          <ScrambleText
-            text={`ARCHIVE // ${String(totalPosts).padStart(3, '0')} ENTRIES`}
-            scrambleOnHover={true}
-          />
+          <span>
+            ARCHIVE // <RollingNumber value={String(totalPosts).padStart(3, '0')} duration={760} /> ENTRIES
+          </span>
           <span className="hidden sm:inline opacity-35">·</span>
           <span className="hidden sm:inline">
-            {String(categoryCount).padStart(2, '0')} CHANNELS
+            <RollingNumber value={String(categoryCount).padStart(2, '0')} duration={760} /> CHANNELS
           </span>
         </div>
 
