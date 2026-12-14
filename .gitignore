@@ -1,0 +1,30 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.js
+
+# Next.js build output
+/.next/
+/out/
+/build
+
+# Local & secret environment files (NEVER commit to public GitHub)
+.env
+.env*.local
+.env.production
+.env.development
+!.env.example
+
+# Vercel local link metadata
+.vercel
+
+# Logs & OS files
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
+
+# Local design prototypes
+/demos/

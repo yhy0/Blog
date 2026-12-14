@@ -1,0 +1,710 @@
+'use client'
+
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import dynamic from 'next/dynamic'
+import { ArrowLeft, ArrowUpRight, Calendar, Command, Eye, Folder, List, Tag, X } from 'lucide-react'
+import { getTextContent } from 'notion-utils'
+import type { ExtendedRecordMap } from 'notion-types'
+import type { BlogPost, NavPage, SiteData } from '@/lib/notion'
+import CinemaWorld, { type WorldMood } from './CinemaWorld'
+import SiteHeader, { type NavSection } from './SiteHeader'
+import { useRouteTransition } from './RouteTransitionProvider'
+import AiOracleModal from './AiOracleModal'
+import CommentSection from './CommentSection'
+import PrecisionCursor from './PrecisionCursor'
+import { soundscape } from '@/lib/soundscape'
+
+const NotionRenderer = dynamic(
+  () => import('react-notion-x').then((m) => m.NotionRenderer),
+  { ssr: false }
+)
+
+const Collection = dynamic(
+  () => import('react-notion-x/build/third-party/collection').then((m) => m.Collection),
+  { ssr: false }
+)
+
+const Code = dynamic(
+  () => import('react-notion-x/build/third-party/code').then((m) => m.Code),
+  { ssr: false }
+)
+
+interface TocItem {
+  id: string
+  cleanId: string
+  text: string
+  level: 1 | 2 | 3
+}
+
+interface NotionArticleViewProps {
+  recordMap: ExtendedRecordMap | null
+  post: BlogPost | null
+  siteData: SiteData
+  error?: string
+}
+
+function extractToc(recordMap: ExtendedRecordMap | null): TocItem[] {
+  if (!recordMap?.block) return []
+  const blockMap = recordMap.block as Record<string, any>
+  const entries = Object.values(blockMap)
+  const rootEntry = entries.find((e) => {
+    const v = e?.value?.value || e?.value
+    return v?.type === 'page'
+  })
+  const rootBlock = rootEntry?.value?.value || rootEntry?.value
+  if (!rootBlock) return []
+
+  const items: TocItem[] = []
+  const visited = new Set<string>()
+
+  const walk = (blockId: string) => {
+    if (!blockId || visited.has(blockId)) return
+    visited.add(blockId)
+    const entry = blockMap[blockId]
+    const b = entry?.value?.value || entry?.value
+    if (!b) return
+
+    if (b.type === 'header' || b.type === 'sub_header' || b.type === 'sub_sub_header') {
+      const text = getTextContent(b.properties?.title || []).trim()
+      if (text) {
+        const level: 1 | 2 | 3 =
+          b.type === 'header' ? 1 : b.type === 'sub_header' ? 2 : 3
+        items.push({
+          id: b.id || blockId,
+          cleanId: (b.id || blockId).replace(/-/g, ''),
+          text,
+          level
+        })
+      }
+    }
+
+    if (Array.isArray(b.content)) {
+      for (const childId of b.content) {
+        walk(childId)
+      }
+    }
+  }
+
+  if (Array.isArray(rootBlock.content)) {
+    for (const cid of rootBlock.content) {
+      walk(cid)
+    }
+  }
+  return items
+}
+
+export default function NotionArticleView({
+  recordMap,
+  post,
+  siteData,
+  error
+}: NotionArticleViewProps) {
+  const { navigate } = useRouteTransition()
+  const progressRef = useRef(0.68)
+  const [mood, setMood] = useState<WorldMood>('dusk')
+  const [readPercent, setReadPercent] = useState(0)
+  const [activeTocId, setActiveTocId] = useState<string | null>(null)
+  const [cmdOpen, setCmdOpen] = useState(false)
+  const [aiOpen, setAiOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [pagePv, setPagePv] = useState<number>(0)
+
+  const siteCfg = siteData.config
+  const customNavPages = useMemo(
+    () => (siteCfg.customMenu ? (siteData.pages || []).slice(0, 4) : []),
+    [siteData.pages, siteCfg.customMenu]
+  )
+
+  const tocItems = useMemo(() => extractToc(recordMap), [recordMap])
+  const hasToc = tocItems.length > 0
+
+  const filteredPosts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return siteData.posts
+    return siteData.posts.filter(
+      (p) =>
+        p.title.toLowerCase().includes(q) ||
+        p.summary.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        p.tags.some((t) => t.toLowerCase().includes(q))
+    )
+  }, [siteData.posts, searchQuery])
+
+  // Optical dolly-in camera settle on article enter
+  useEffect(() => {
+    let rafId = 0
+    const start = performance.now()
+    const duration = 820
+    const from = 0.68
+    const to = 0.92
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration)
+      const ease = 1 - Math.pow(1 - t, 3)
+      progressRef.current = from + (to - from) * ease
+      if (t < 1) {
+        rafId = requestAnimationFrame(tick)
+      }
+    }
+    rafId = requestAnimationFrame(tick)
+
+    // Record & display live article reading count
+    if (post?.id) {
+      const pagePath = `/post/${encodeURIComponent(post.slug || post.id)}`
+      fetch('/api/views', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: pagePath })
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.pagePv > 0) setPagePv(Number(data.pagePv))
+        })
+        .catch(() => {})
+    }
+
+    return () => cancelAnimationFrame(rafId)
+  }, [post?.id, post?.slug])
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem('fireline-world-mood')
+    if (saved === 'celadon' || saved === 'sumi' || saved === 'dusk') {
+      setMood(saved)
+    }
+
+    const onScroll = () => {
+      const h = document.documentElement.scrollHeight - window.innerHeight
+      setReadPercent(h > 0 ? Math.min(Math.max((window.scrollY / h) * 100, 0), 100) : 0)
+
+      if (tocItems.length > 0) {
+        let current: string | null = tocItems[0].cleanId
+        for (const item of tocItems) {
+          const el =
+            document.querySelector(`[data-id="${item.cleanId}"]`) ||
+            document.getElementById(item.cleanId) ||
+            document.getElementById(item.id)
+          if (el) {
+            const top = el.getBoundingClientRect().top
+            if (top <= 130) {
+              current = item.cleanId
+            }
+          }
+        }
+        setActiveTocId(current)
+      }
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setAiOpen(false)
+        setCmdOpen((prev) => !prev)
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+        e.preventDefault()
+        setCmdOpen(false)
+        setAiOpen((prev) => !prev)
+      } else if (e.key === 'Escape') {
+        setCmdOpen(false)
+        setAiOpen(false)
+      }
+    }
+
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [tocItems])
+
+  const scrollToHeading = (item: TocItem) => {
+    const el =
+      document.querySelector(`[data-id="${item.cleanId}"]`) ||
+      document.getElementById(item.cleanId) ||
+      document.getElementById(item.id)
+    if (el) {
+      const y = el.getBoundingClientRect().top + window.scrollY - 92
+      window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' })
+      setActiveTocId(item.cleanId)
+    }
+  }
+
+  const selectMood = (next: WorldMood) => {
+    setMood(next)
+    window.localStorage.setItem('fireline-world-mood', next)
+    soundscape.playChime(0.35)
+  }
+
+  const handleSelectSection = (section: NavSection) => {
+    const labelMap: Record<NavSection, string> = {
+      posts: '文稿',
+      archive: '归档',
+      tags: '标签'
+    }
+    navigate(`/?view=${section}`, {
+      title: labelMap[section],
+      subtitle: '返回画卷',
+      direction: 'pull-out'
+    })
+  }
+
+  const handleOpenNavPage = (pg: NavPage) => {
+    if (pg.externalUrl) {
+      window.open(pg.externalUrl, '_blank', 'noopener,noreferrer')
+      return
+    }
+    navigate(`/post/${encodeURIComponent(pg.slug || pg.id)}`, {
+      title: pg.title,
+      subtitle: '页面',
+      direction: 'shift'
+    })
+  }
+
+  const handleBackHome = () => {
+    navigate('/', {
+      title: siteCfg.title || '剑仙',
+      subtitle: '返回首页',
+      direction: 'pull-out'
+    })
+  }
+
+  const handleGlassMove = (e: MouseEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    e.currentTarget.style.setProperty('--gx', `${e.clientX - rect.left}px`)
+    e.currentTarget.style.setProperty('--gy', `${e.clientY - rect.top}px`)
+  }
+
+  return (
+    <div
+      className={`relative min-h-screen transition-colors duration-700 mood-${mood}`}
+      style={{ color: 'var(--ink)' }}
+    >
+      <CinemaWorld mood={mood} progressRef={progressRef} mode="article" />
+      <PrecisionCursor />
+
+      {/* Top reading progress hairline with luminous focal tip */}
+      <div className="fixed top-0 left-0 right-0 h-[2px] z-50 bg-transparent pointer-events-none">
+        <div
+          className="relative h-full transition-all duration-150"
+          style={{
+            width: `${readPercent}%`,
+            backgroundColor: 'var(--accent)',
+            boxShadow: readPercent > 1 ? '0 0 10px var(--accent)' : 'none'
+          }}
+        >
+          {readPercent > 1 && readPercent < 99.5 && (
+            <span
+              className="absolute right-0 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full"
+              style={{
+                backgroundColor: '#ffffff',
+                boxShadow: '0 0 8px 2px var(--accent)'
+              }}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Persistent Unified Top Navigation Bar */}
+      <SiteHeader
+        mood={mood}
+        onSelectMood={selectMood}
+        config={siteCfg}
+        customNavPages={customNavPages}
+        activeSlug={post?.slug || post?.id || null}
+        elevated={true}
+        onLogoClick={handleBackHome}
+        onSelectSection={handleSelectSection}
+        onOpenNavPage={handleOpenNavPage}
+        onOpenAi={() => setAiOpen(true)}
+        onOpenSearch={() => setCmdOpen(true)}
+      />
+
+      <main className="relative z-10 w-[min(94%,1240px)] mx-auto pt-24 sm:pt-28 pb-28">
+        <div
+          className={
+            hasToc
+              ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_250px] gap-6 items-start'
+              : 'max-w-6xl mx-auto'
+          }
+        >
+          {/* Main Article Reading Sheet */}
+          <article
+            onMouseMove={handleGlassMove}
+            className="mac-glass article-dolly-in rounded-[30px] overflow-hidden"
+          >
+            {/* Immersive Cover Banner Header (matches original NotionNext cover-as-header-backdrop) */}
+            {post && post.cover ? (
+              <div className="relative min-h-[250px] sm:min-h-[290px] flex flex-col justify-between p-6 sm:p-10 md:p-12 overflow-hidden">
+                <img
+                  src={post.cover}
+                  alt={post.title}
+                  className="absolute inset-0 w-full h-full object-cover scale-105 brightness-[0.68]"
+                />
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    background:
+                      'linear-gradient(180deg, rgba(10,12,16,0.48) 0%, rgba(10,12,16,0.68) 60%, rgba(10,12,16,0.88) 100%)'
+                  }}
+                />
+
+                <div className="relative z-10 flex items-center justify-between gap-4">
+                  <button
+                    onClick={handleBackHome}
+                    className="inline-flex items-center gap-1.5 text-xs font-print tracking-[0.12em] text-white/80 hover:text-white transition"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    返回首页
+                  </button>
+                  {post.category && (
+                    <span className="px-3 py-1 rounded-full text-[11px] font-print tracking-[0.14em] text-white/95 bg-white/15 backdrop-blur-md border border-white/20">
+                      {post.category}
+                    </span>
+                  )}
+                </div>
+
+                <div className="relative z-10 mt-8">
+                  <h1 className="font-print font-black text-2xl sm:text-4xl leading-[1.32] tracking-[0.04em] text-white drop-shadow-sm">
+                    {post.title}
+                  </h1>
+
+                  {post.summary && (
+                    <p className="font-hand text-sm sm:text-base leading-relaxed mt-3 text-white/80 max-w-3xl">
+                      {post.summary}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-4 text-xs mt-5 text-white/75">
+                    {post.date && (
+                      <span className="inline-flex items-center gap-1.5 font-mono">
+                        <Calendar className="w-3.5 h-3.5" />
+                        {post.date}
+                      </span>
+                    )}
+                    {pagePv > 0 && (
+                      <span className="inline-flex items-center gap-1.5 font-mono">
+                        <Eye className="w-3.5 h-3.5" />
+                        {pagePv.toLocaleString('en-US')} 阅读
+                      </span>
+                    )}
+                    {(post.wechatUrl || post.wechatReads) && (
+                      post.wechatUrl ? (
+                        <a
+                          href={post.wechatUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 font-mono px-2.5 py-0.5 rounded-full bg-white/15 text-white/90 hover:bg-white/25 transition"
+                        >
+                          <span>
+                            {post.originPlatform ? `${post.originPlatform}首发` : '公众号原文'}
+                            {post.wechatReads ? ` · ${post.wechatReads.toLocaleString('en-US')} 阅读` : ''}
+                          </span>
+                          <ArrowUpRight className="w-3 h-3" />
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 font-mono px-2.5 py-0.5 rounded-full bg-white/15 text-white/90">
+                          {post.originPlatform ? `${post.originPlatform}首发` : '公众号'}
+                          {post.wechatReads ? ` · ${post.wechatReads.toLocaleString('en-US')} 阅读` : ''}
+                        </span>
+                      )
+                    )}
+                    {post.tags.length > 0 && (
+                      <span className="inline-flex items-center gap-1.5 flex-wrap">
+                        <Tag className="w-3.5 h-3.5" />
+                        {post.tags.map((t) => (
+                          <span
+                            key={t}
+                            className="font-mono px-2 py-0.5 rounded-full bg-white/10 text-white/85"
+                          >
+                            #{t}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="relative z-10 px-6 sm:px-10 md:px-12 pt-7 sm:pt-10">
+                <div className="mb-5">
+                  <button
+                    onClick={handleBackHome}
+                    className="inline-flex items-center gap-1.5 text-xs font-print tracking-[0.12em] transition hover:opacity-75"
+                    style={{ color: 'var(--muted)' }}
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    返回首页
+                  </button>
+                </div>
+
+                {post && (
+                  <div className="pb-7" style={{ borderBottom: '1px solid var(--rule)' }}>
+                    {post.category && <div className="folio mb-3">{post.category}</div>}
+
+                    <h1
+                      className="font-print font-black text-3xl sm:text-4xl leading-[1.32] tracking-[0.04em]"
+                      style={{ color: 'var(--ink-strong)' }}
+                    >
+                      {post.title}
+                    </h1>
+
+                    {post.summary && (
+                      <p
+                        className="font-hand text-base sm:text-lg leading-relaxed mt-3.5"
+                        style={{ color: 'var(--muted)' }}
+                      >
+                        {post.summary}
+                      </p>
+                    )}
+
+                    <div
+                      className="flex flex-wrap items-center gap-4 text-xs mt-5"
+                      style={{ color: 'var(--muted)' }}
+                    >
+                      {post.date && (
+                        <span className="inline-flex items-center gap-1.5 font-mono">
+                          <Calendar className="w-3.5 h-3.5" />
+                          {post.date}
+                        </span>
+                      )}
+                      {pagePv > 0 && (
+                        <span className="inline-flex items-center gap-1.5 font-mono">
+                          <Eye className="w-3.5 h-3.5" />
+                          {pagePv.toLocaleString('en-US')} 阅读
+                        </span>
+                      )}
+                      {(post.wechatUrl || post.wechatReads) && (
+                        post.wechatUrl ? (
+                          <a
+                            href={post.wechatUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-mono px-2.5 py-0.5 rounded-full transition hover:opacity-80"
+                            style={{ border: '1px solid var(--rule-strong)', color: 'var(--accent)' }}
+                          >
+                            <span>
+                              {post.originPlatform ? `${post.originPlatform}首发` : '公众号原文'}
+                              {post.wechatReads ? ` · ${post.wechatReads.toLocaleString('en-US')} 阅读` : ''}
+                            </span>
+                            <ArrowUpRight className="w-3 h-3" />
+                          </a>
+                        ) : (
+                          <span
+                            className="inline-flex items-center gap-1 font-mono px-2.5 py-0.5 rounded-full"
+                            style={{ border: '1px solid var(--rule)', color: 'var(--accent)' }}
+                          >
+                            {post.originPlatform ? `${post.originPlatform}首发` : '公众号'}
+                            {post.wechatReads ? ` · ${post.wechatReads.toLocaleString('en-US')} 阅读` : ''}
+                          </span>
+                        )
+                      )}
+                      {post.category && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Folder className="w-3.5 h-3.5" />
+                          {post.category}
+                        </span>
+                      )}
+                      {post.tags.length > 0 && (
+                        <span className="inline-flex items-center gap-1.5 flex-wrap">
+                          <Tag className="w-3.5 h-3.5" />
+                          {post.tags.map((t) => (
+                            <span key={t} className="font-mono">
+                              #{t}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Article Body + Comments */}
+            <div className="relative z-10 p-6 sm:p-10 md:p-12">
+              {error || !recordMap ? (
+                <div
+                  className="p-6 rounded-2xl text-sm"
+                  style={{
+                    border: '1px solid var(--accent)',
+                    color: 'var(--accent)',
+                    backgroundColor: 'rgba(173, 57, 35, 0.06)'
+                  }}
+                >
+                  文章正文加载失败：{error || '未获取到 Notion 页面内容'}
+                </div>
+              ) : (
+                <div className="notion-editorial">
+                  <NotionRenderer
+                    recordMap={recordMap}
+                    fullPage={false}
+                    darkMode={mood === 'dusk'}
+                    disableHeader={true}
+                    mapPageUrl={(id) => `/post/${id.replace(/-/g, '')}`}
+                    components={{
+                      Collection,
+                      Code
+                    }}
+                  />
+                </div>
+              )}
+
+              <CommentSection
+                comments={siteCfg.comments}
+                mood={mood}
+                pageId={post?.slug || post?.id || 'post'}
+                pageTitle={post?.title || '剑仙'}
+              />
+            </div>
+          </article>
+
+          {/* Right Sticky Table of Contents Sidebar (auto-parsed from Notion H1/H2/H3) */}
+          {hasToc && (
+            <aside className="hidden xl:block sticky top-24 toc-dolly-in">
+              <div
+                onMouseMove={handleGlassMove}
+                className="mac-glass rounded-[24px] p-5"
+              >
+                <div className="relative z-10">
+                  <div
+                    className="flex items-center justify-between pb-3 mb-3"
+                    style={{ borderBottom: '1px solid var(--rule)' }}
+                  >
+                    <span
+                      className="inline-flex items-center gap-1.5 text-xs font-print font-semibold tracking-[0.16em]"
+                      style={{ color: 'var(--ink-strong)' }}
+                    >
+                      <List className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                      章节目录
+                    </span>
+                    <span
+                      className="text-[11px] font-mono tabular-nums"
+                      style={{ color: 'var(--muted)' }}
+                    >
+                      {Math.round(readPercent)}%
+                    </span>
+                  </div>
+
+                  <nav
+                    aria-label="文章目录"
+                    className="max-h-[65vh] overflow-y-auto pr-1 space-y-1"
+                  >
+                    {tocItems.map((item) => {
+                      const active = activeTocId === item.cleanId
+                      const indent =
+                        item.level === 1 ? 'pl-2' : item.level === 2 ? 'pl-4' : 'pl-6'
+                      return (
+                        <button
+                          key={item.id}
+                          onClick={() => scrollToHeading(item)}
+                          className={`w-full text-left py-1.5 pr-2 text-xs leading-snug rounded-lg transition-all line-clamp-2 ${indent}`}
+                          style={{
+                            color: active ? 'var(--accent)' : 'var(--muted)',
+                            fontWeight: active ? 600 : 400,
+                            borderLeft: active
+                              ? '2px solid var(--accent)'
+                              : '2px solid transparent',
+                            backgroundColor: active
+                              ? mood === 'dusk'
+                                ? 'rgba(240, 156, 82, 0.08)'
+                                : 'rgba(184, 59, 38, 0.06)'
+                              : 'transparent'
+                          }}
+                        >
+                          {item.text}
+                        </button>
+                      )
+                    })}
+                  </nav>
+                </div>
+              </div>
+            </aside>
+          )}
+        </div>
+      </main>
+
+      <AiOracleModal
+        open={aiOpen}
+        onClose={() => setAiOpen(false)}
+        siteData={siteData}
+        onOpenPost={(slugOrId) => {
+          setAiOpen(false)
+          const found = siteData.posts.find((p) => (p.slug || p.id) === slugOrId)
+          navigate(`/post/${encodeURIComponent(slugOrId)}`, {
+            title: found?.title,
+            subtitle: found?.category,
+            direction: 'shift'
+          })
+        }}
+      />
+
+      {cmdOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] px-4 bg-black/25 backdrop-blur-sm"
+          onClick={() => setCmdOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onMouseMove={handleGlassMove}
+            className="mac-glass w-full max-w-xl rounded-[26px] p-5"
+          >
+            <div
+              className="relative z-10 flex items-center gap-3 pb-3.5"
+              style={{ borderBottom: '1px solid var(--rule)' }}
+            >
+              <Command className="w-4 h-4 opacity-60" />
+              <input
+                autoFocus
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="快速检索文章标题、分类或标签..."
+                className="flex-1 bg-transparent text-sm focus:outline-none"
+              />
+              <button
+                onClick={() => setCmdOpen(false)}
+                className="p-1 rounded-full hover:opacity-70"
+                aria-label="关闭检索"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="relative z-10 max-h-[48vh] overflow-y-auto mt-2 divide-y divide-current/10">
+              {filteredPosts.slice(0, 8).map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => {
+                    setCmdOpen(false)
+                    navigate(`/post/${encodeURIComponent(p.slug || p.id)}`, {
+                      title: p.title,
+                      subtitle: p.category,
+                      direction: 'shift'
+                    })
+                  }}
+                  className="w-full text-left py-3 px-2.5 rounded-xl hover:bg-current/5 flex items-center justify-between gap-4 transition"
+                >
+                  <div className="min-w-0">
+                    <div className="font-print font-semibold text-sm truncate">
+                      {p.title}
+                    </div>
+                    <div className="text-[11px] opacity-65 mt-0.5">
+                      {p.category} · {p.date}
+                    </div>
+                  </div>
+                  <ArrowUpRight className="w-3.5 h-3.5 opacity-50 shrink-0" />
+                </button>
+              ))}
+              {filteredPosts.length === 0 && (
+                <div className="py-10 text-center text-xs opacity-60">
+                  没有找到匹配的文章
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
