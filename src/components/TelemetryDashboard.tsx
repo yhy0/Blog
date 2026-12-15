@@ -146,6 +146,7 @@ export default function TelemetryDashboard({
   const [refreshing, setRefreshing] = useState(false)
   const [clientTab, setClientTab] = useState<'os' | 'browser'>('os')
   const [hoveredRegion, setHoveredRegion] = useState<TelemetryRegionItem | null>(null)
+  const [hoveredTrendIdx, setHoveredTrendIdx] = useState<number | null>(null)
   const [cmdOpen, setCmdOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const [cmdSearch, setCmdSearch] = useState('')
@@ -318,7 +319,15 @@ export default function TelemetryDashboard({
       const val = pt.pageViews || pt.visits
       const x = padL + (i / (points.length - 1)) * innerW
       const y = padT + innerH - (val / maxVal) * innerH
-      return { x, y, val, label: pt.label, date: pt.date }
+      return {
+        x,
+        y,
+        val,
+        pageViews: pt.pageViews,
+        visits: pt.visits,
+        label: pt.label,
+        date: pt.date
+      }
     })
 
     // Catmull-Rom / quadratic smooth path
@@ -343,7 +352,7 @@ export default function TelemetryDashboard({
       coords[coords.length - 1]
     ]
 
-    return { width, height, padL, innerW, baseY, coords, lineD, areaD, yTicks, xLabels, maxVal }
+    return { width, height, padL, padT, innerW, baseY, coords, lineD, areaD, yTicks, xLabels, maxVal }
   }, [telemetry.dailyTrend])
 
   const topRegions = telemetry.regions.slice(0, 6)
@@ -485,87 +494,177 @@ export default function TelemetryDashboard({
               </div>
 
               {/* Glowing Smooth Area Chart */}
-              <div className="relative w-full">
+              <div
+                className="relative w-full"
+                onMouseLeave={() => setHoveredTrendIdx(null)}
+              >
                 {chartData ? (
-                  <svg
-                    viewBox={`0 0 ${chartData.width} ${chartData.height}`}
-                    className="w-full h-52 overflow-visible"
-                    role="img"
-                    aria-label="近 14 天全站访问量走势图"
-                  >
-                    <defs>
-                      <linearGradient id="telemetryAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.34" />
-                        <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.01" />
-                      </linearGradient>
-                    </defs>
+                  <>
+                    <svg
+                      viewBox={`0 0 ${chartData.width} ${chartData.height}`}
+                      className="w-full h-52 overflow-visible select-none"
+                      role="img"
+                      aria-label="近 14 天全站访问量走势图"
+                    >
+                      <defs>
+                        <linearGradient id="telemetryAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.34" />
+                          <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.01" />
+                        </linearGradient>
+                      </defs>
 
-                    {/* Horizontal Grid Lines + Y Labels */}
-                    {chartData.yTicks.map((t, idx) => (
-                      <g key={idx}>
+                      {/* Horizontal Grid Lines + Y Labels */}
+                      {chartData.yTicks.map((t, idx) => (
+                        <g key={idx}>
+                          <line
+                            x1={chartData.padL}
+                            y1={t.y}
+                            x2={chartData.width - 16}
+                            y2={t.y}
+                            stroke="var(--rule)"
+                            strokeWidth="1"
+                          />
+                          <text
+                            x={chartData.padL - 8}
+                            y={t.y + 3}
+                            textAnchor="end"
+                            fontSize="10"
+                            fill="var(--muted)"
+                            className="font-mono"
+                          >
+                            {t.label}
+                          </text>
+                        </g>
+                      ))}
+
+                      {/* Area + Curve */}
+                      <path d={chartData.areaD} fill="url(#telemetryAreaGrad)" />
+                      <path
+                        d={chartData.lineD}
+                        fill="none"
+                        stroke="var(--accent)"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                      />
+
+                      {/* Active Vertical Crosshair Guide */}
+                      {hoveredTrendIdx !== null && chartData.coords[hoveredTrendIdx] && (
                         <line
-                          x1={chartData.padL}
-                          y1={t.y}
-                          x2={chartData.width - 16}
-                          y2={t.y}
-                          stroke="var(--rule)"
-                          strokeWidth="1"
+                          x1={chartData.coords[hoveredTrendIdx].x}
+                          y1={chartData.padT}
+                          x2={chartData.coords[hoveredTrendIdx].x}
+                          y2={chartData.baseY}
+                          stroke="var(--accent)"
+                          strokeOpacity="0.48"
+                          strokeDasharray="3 4"
+                          strokeWidth="1.2"
                         />
+                      )}
+
+                      {/* Interactive Data Points + Full-Column Hover Targets */}
+                      {chartData.coords.map((pt, idx) => {
+                        const isActive = hoveredTrendIdx === idx
+                        const isEdge =
+                          idx === 0 ||
+                          idx === chartData.coords.length - 1 ||
+                          idx === Math.floor(chartData.coords.length / 2)
+                        const prevX = idx > 0 ? (chartData.coords[idx - 1].x + pt.x) / 2 : chartData.padL - 8
+                        const nextX =
+                          idx < chartData.coords.length - 1
+                            ? (pt.x + chartData.coords[idx + 1].x) / 2
+                            : chartData.width - 8
+
+                        return (
+                          <g key={pt.date}>
+                            {isActive && (
+                              <circle
+                                cx={pt.x}
+                                cy={pt.y}
+                                r={9}
+                                fill="var(--accent)"
+                                opacity="0.22"
+                                className="pointer-events-none"
+                              />
+                            )}
+                            <circle
+                              cx={pt.x}
+                              cy={pt.y}
+                              r={isActive ? 4.8 : isEdge ? 3.2 : 2.2}
+                              fill={isActive ? 'var(--accent)' : isDusk ? '#0c0d10' : '#ffffff'}
+                              stroke={isActive ? (isDusk ? '#0c0d10' : '#ffffff') : 'var(--accent)'}
+                              strokeWidth={isActive ? 2 : 1.8}
+                              opacity={isActive || isEdge || hoveredTrendIdx !== null ? 1 : 0.72}
+                              className="pointer-events-none transition-all duration-150"
+                            />
+                            <rect
+                              x={prevX}
+                              y={chartData.padT - 8}
+                              width={Math.max(nextX - prevX, 14)}
+                              height={chartData.baseY - chartData.padT + 16}
+                              fill="transparent"
+                              className="cursor-crosshair"
+                              onMouseEnter={() => setHoveredTrendIdx(idx)}
+                              onClick={() => setHoveredTrendIdx(idx)}
+                            />
+                          </g>
+                        )
+                      })}
+
+                      {/* X Axis Labels */}
+                      {chartData.xLabels.map((pt, idx) => (
                         <text
-                          x={chartData.padL - 8}
-                          y={t.y + 3}
-                          textAnchor="end"
+                          key={pt.date}
+                          x={pt.x}
+                          y={chartData.height - 6}
+                          textAnchor={idx === 0 ? 'start' : idx === 2 ? 'end' : 'middle'}
                           fontSize="10"
                           fill="var(--muted)"
                           className="font-mono"
                         >
-                          {t.label}
+                          {pt.label}
                         </text>
-                      </g>
-                    ))}
+                      ))}
+                    </svg>
 
-                    {/* Area + Curve */}
-                    <path d={chartData.areaD} fill="url(#telemetryAreaGrad)" />
-                    <path
-                      d={chartData.lineD}
-                      fill="none"
-                      stroke="var(--accent)"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                    />
-
-                    {/* Key Data Points */}
-                    {chartData.coords.map((pt, idx) => {
-                      const isEdge = idx === 0 || idx === chartData.coords.length - 1 || idx === Math.floor(chartData.coords.length / 2)
-                      if (!isEdge) return null
+                    {/* Floating Hover Tooltip */}
+                    {hoveredTrendIdx !== null && chartData.coords[hoveredTrendIdx] && (() => {
+                      const pt = chartData.coords[hoveredTrendIdx]
+                      const leftPct = Math.min(Math.max((pt.x / chartData.width) * 100, 14), 86)
+                      const topPct = Math.max((pt.y / chartData.height) * 100 - 8, 6)
                       return (
-                        <circle
-                          key={pt.date}
-                          cx={pt.x}
-                          cy={pt.y}
-                          r={idx === chartData.coords.length - 1 ? 4 : 3}
-                          fill={isDusk ? '#0c0d10' : '#ffffff'}
-                          stroke="var(--accent)"
-                          strokeWidth="2"
-                        />
+                        <div
+                          className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-[11px] font-mono backdrop-blur-md shadow-lg transition-all duration-150 whitespace-nowrap"
+                          style={{
+                            left: `${leftPct}%`,
+                            top: `${topPct}%`,
+                            backgroundColor: isDusk ? 'rgba(12,14,20,0.92)' : 'rgba(255,255,255,0.95)',
+                            border: '1px solid var(--rule-strong)',
+                            color: 'var(--ink-strong)'
+                          }}
+                        >
+                          <div className="text-[10px] mb-0.5" style={{ color: 'var(--muted)' }}>
+                            {pt.date}
+                          </div>
+                          <div className="flex items-center gap-2.5">
+                            <span>
+                              PV{' '}
+                              <strong style={{ color: 'var(--accent)' }}>
+                                {pt.pageViews.toLocaleString('en-US')}
+                              </strong>
+                            </span>
+                            {pt.visits > 0 && (
+                              <span>
+                                UV{' '}
+                                <strong style={{ color: 'var(--ink-strong)' }}>
+                                  {pt.visits.toLocaleString('en-US')}
+                                </strong>
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       )
-                    })}
-
-                    {/* X Axis Labels */}
-                    {chartData.xLabels.map((pt, idx) => (
-                      <text
-                        key={pt.date}
-                        x={pt.x}
-                        y={chartData.height - 6}
-                        textAnchor={idx === 0 ? 'start' : idx === 2 ? 'end' : 'middle'}
-                        fontSize="10"
-                        fill="var(--muted)"
-                        className="font-mono"
-                      >
-                        {pt.label}
-                      </text>
-                    ))}
-                  </svg>
+                    })()}
+                  </>
                 ) : (
                   <div
                     className="h-52 rounded-2xl flex flex-col items-center justify-center text-xs font-mono text-center px-4"

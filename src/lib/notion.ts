@@ -657,18 +657,25 @@ async function fetchSiteDataUncached(): Promise<SiteData> {
     }
 
     const schema: Record<string, { name: string; type: string }> = collectionEntry?.schema || {}
-    const pageIds = collectionId
-      ? extractAllPageIds(collectionQuery, collectionId, collectionViewMap, viewIds)
-      : []
-
-    if (pageIds.length === 0) {
+    const pageIdSet = new Set<string>(
+      collectionId
+        ? extractAllPageIds(collectionQuery, collectionId, collectionViewMap, viewIds)
+        : []
+    )
+    if (collectionId) {
+      const normRootColId = collectionId.replace(/-/g, '')
       for (const [bid, entry] of Object.entries(blockMap)) {
         const val = unwrapValue<any>(entry)
-        if (val?.type === 'page' && val?.parent_id === collectionId) {
-          pageIds.push(bid)
+        if (
+          val?.type === 'page' &&
+          val?.parent_id &&
+          String(val.parent_id).replace(/-/g, '') === normRootColId
+        ) {
+          pageIdSet.add(bid)
         }
       }
     }
+    const pageIds = Array.from(pageIdSet)
 
     const posts: BlogPost[] = []
     const works: WorkItem[] = []
@@ -1295,6 +1302,55 @@ async function fetchPostRecordMapUncached(
 }
 
 /**
+ * Finds the child inline database inside a Notion page without mistakenly picking
+ * the page's own parent database (e.g. the main blog database returned alongside row pages).
+ */
+function findInlineCollection(
+  blockMap: Record<string, any>,
+  collectionMap: Record<string, any>,
+  collectionQuery: Record<string, any>,
+  rootPageId: string
+): { colId?: string; viewIds: string[] } {
+  const getBlockColId = (b: any): string | undefined =>
+    b?.collection_id || b?.format?.collection_pointer?.id
+
+  const rootBlock = unwrapValue<any>(findById(blockMap, rootPageId))
+  const parentColIdNorm = rootBlock?.parent_id ? String(rootBlock.parent_id).replace(/-/g, '') : ''
+  const isParentCol = (cid: string | undefined) =>
+    Boolean(cid && parentColIdNorm && cid.replace(/-/g, '') === parentColIdNorm)
+
+  const rootCid = getBlockColId(rootBlock)
+  if ((rootBlock?.type === 'collection_view' || rootBlock?.type === 'collection_view_page') && rootCid) {
+    return { colId: rootCid, viewIds: rootBlock.view_ids || [] }
+  }
+
+  const contentIds: string[] = Array.isArray(rootBlock?.content) ? rootBlock.content : []
+  for (const childId of contentIds) {
+    const b = unwrapValue<any>(findById(blockMap, childId))
+    const cid = getBlockColId(b)
+    if ((b?.type === 'collection_view' || b?.type === 'collection_view_page') && cid && !isParentCol(cid)) {
+      return { colId: cid, viewIds: b.view_ids || [] }
+    }
+  }
+
+  for (const entry of Object.values(blockMap)) {
+    const b = unwrapValue<any>(entry)
+    const cid = getBlockColId(b)
+    if ((b?.type === 'collection_view' || b?.type === 'collection_view_page') && cid && !isParentCol(cid)) {
+      return { colId: cid, viewIds: b.view_ids || [] }
+    }
+  }
+
+  const queryKey = Object.keys(collectionQuery || {}).find((cid) => !isParentCol(cid))
+  if (queryKey) return { colId: queryKey, viewIds: [] }
+
+  const mapKey = Object.keys(collectionMap || {}).find((cid) => !isParentCol(cid))
+  if (mapKey) return { colId: mapKey, viewIds: [] }
+
+  return { colId: undefined, viewIds: [] }
+}
+
+/**
  * Mode B loader: reads structured works from a standalone Notion Page (slug = works / projects / portfolio)
  * supporting either an inline Database (collection_view) or a Simple Table inside that page.
  */
@@ -1311,20 +1367,7 @@ export async function getWorksFromNotionPage(pageId: string): Promise<WorkItem[]
     const works: WorkItem[] = []
 
     // 1) Try inline Notion Database (collection_view) inside the works page
-    let colId: string | undefined
-    let viewIds: string[] = []
-    for (const entry of Object.values(blockMap)) {
-      const b = unwrapValue<any>(entry)
-      const cid = b?.collection_id || b?.format?.collection_pointer?.id
-      if ((b?.type === 'collection_view' || b?.type === 'collection_view_page') && cid) {
-        colId = cid
-        viewIds = b.view_ids || []
-        break
-      }
-    }
-    if (!colId && Object.keys(collectionMap).length > 0) {
-      colId = Object.keys(collectionMap)[0]
-    }
+    const { colId, viewIds } = findInlineCollection(blockMap, collectionMap, collectionQuery, pageId)
 
     if (colId) {
       const colEntry = unwrapValue<any>(findById(collectionMap, colId))
@@ -1569,20 +1612,7 @@ export async function getRadarSignals(pageId?: string): Promise<{
     const signals: RadarSignal[] = []
 
     // 1) Parse Inline Database (collection_view) or Database Page
-    let colId: string | undefined
-    let viewIds: string[] = []
-    for (const entry of Object.values(blockMap)) {
-      const b = unwrapValue<any>(entry)
-      const cid = b?.collection_id || b?.format?.collection_pointer?.id
-      if ((b?.type === 'collection_view' || b?.type === 'collection_view_page') && cid) {
-        colId = cid
-        viewIds = b.view_ids || []
-        break
-      }
-    }
-    if (!colId && Object.keys(collectionMap).length > 0) {
-      colId = Object.keys(collectionMap)[0]
-    }
+    const { colId, viewIds } = findInlineCollection(blockMap, collectionMap, collectionQuery, targetRaw)
 
     if (colId) {
       const colEntry = unwrapValue<any>(findById(collectionMap, colId))
