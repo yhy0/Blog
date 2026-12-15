@@ -157,7 +157,7 @@ export default function RadarFeed({
   const [highPriorityOnly, setHighPriorityOnly] = useState(false)
   const [viewMode, setViewMode] = useState<FeedViewMode>('timeline')
   const [query, setQuery] = useState('')
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set())
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [cmdOpen, setCmdOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
@@ -334,7 +334,7 @@ export default function RadarFeed({
   }
 
   const toggleExpand = (id: string) => {
-    setExpandedIds((prev) => {
+    setCollapsedIds((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
@@ -711,7 +711,7 @@ export default function RadarFeed({
                   {items.map((sig, idx) => {
                     const meta = getCategoryMeta(sig.category, mood)
                     const isHigh = sig.priority === 'high'
-                    const isExpanded = expandedIds.has(sig.id)
+                    const isExpanded = !collapsedIds.has(sig.id)
                     const lines = sig.summary
                       .split(/\n+/)
                       .map((l) => l.trim())

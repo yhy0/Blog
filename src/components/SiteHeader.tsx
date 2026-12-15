@@ -269,7 +269,7 @@ export default function SiteHeader({
                   }}
                   aria-hidden="true"
                 />
-                <span>情报</span>
+                <span>信息流</span>
               </button>
               {customNavPages.map((pg) => {
                 if (pg.externalUrl) {
