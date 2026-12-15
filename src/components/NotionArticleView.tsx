@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import dynamic from 'next/dynamic'
-import { ArrowLeft, ArrowUpRight, Calendar, Command, Eye, Folder, List, Tag, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Calendar, Check, Command, Copy, Eye, FileText, Folder, List, Tag, X } from 'lucide-react'
 import { getTextContent } from 'notion-utils'
 import type { ExtendedRecordMap } from 'notion-types'
 import type { BlogPost, NavPage, SiteData } from '@/lib/notion'
+import { renderPostMarkdown } from '@/lib/notionMarkdown'
 import CinemaWorld, { type WorldMood } from './CinemaWorld'
 import SiteHeader, { type NavSection } from './SiteHeader'
 import { useRouteTransition } from './RouteTransitionProvider'
@@ -110,6 +111,7 @@ export default function NotionArticleView({
   const [aiOpen, setAiOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [pagePv, setPagePv] = useState<number>(0)
+  const [copiedMd, setCopiedMd] = useState(false)
 
   const siteCfg = siteData.config
   const customNavPages = useMemo(
@@ -297,6 +299,34 @@ export default function NotionArticleView({
     })
   }
 
+  const mdHref = post ? `/post/${encodeURIComponent(post.slug || post.id)}.md` : ''
+
+  const handleCopyMarkdown = async () => {
+    if (!post) return
+    try {
+      const baseUrl = window.location.origin
+      const md = renderPostMarkdown(post, recordMap, baseUrl)
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(md)
+      } else {
+        const ta = document.createElement('textarea')
+        ta.value = md
+        ta.style.position = 'fixed'
+        ta.style.opacity = '0'
+        document.body.appendChild(ta)
+        ta.select()
+        document.execCommand('copy')
+        document.body.removeChild(ta)
+      }
+      soundscape.playChime(0.28)
+      setCopiedMd(true)
+      window.setTimeout(() => setCopiedMd(false), 2000)
+    } catch {
+      // fallback: open .md view if clipboard blocked
+      if (mdHref) window.open(mdHref, '_blank', 'noopener,noreferrer')
+    }
+  }
+
   const handleGlassMove = (e: MouseEvent<HTMLElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
     e.currentTarget.style.setProperty('--gx', `${e.clientX - rect.left}px`)
@@ -379,7 +409,7 @@ export default function NotionArticleView({
                   }}
                 />
 
-                <div className="relative z-10 flex items-center justify-between gap-4">
+                <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
                   <button
                     onClick={handleBackHome}
                     className="inline-flex items-center gap-1.5 text-xs font-print tracking-[0.12em] text-white/80 hover:text-white transition"
@@ -387,11 +417,40 @@ export default function NotionArticleView({
                     <ArrowLeft className="w-3.5 h-3.5" />
                     返回首页
                   </button>
-                  {post.category && (
-                    <span className="px-3 py-1 rounded-full text-[11px] font-print tracking-[0.14em] text-white/95 bg-white/15 backdrop-blur-md border border-white/20">
-                      {post.category}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCopyMarkdown}
+                      data-cursor="action"
+                      title="一键复制完整 Markdown 原文"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono text-white/90 bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/20 transition"
+                    >
+                      {copiedMd ? (
+                        <Check className="w-3 h-3 text-emerald-300" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                      <span>{copiedMd ? '已复制 MD' : '复制 MD'}</span>
+                    </button>
+                    {mdHref && (
+                      <a
+                        href={mdHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        data-cursor="action"
+                        title="查看纯 Markdown 原文"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono text-white/80 hover:text-white bg-black/25 hover:bg-black/40 backdrop-blur-md border border-white/20 transition"
+                      >
+                        <FileText className="w-3 h-3" />
+                        <span>.md</span>
+                      </a>
+                    )}
+                    {post.category && (
+                      <span className="px-3 py-1 rounded-full text-[11px] font-print tracking-[0.14em] text-white/95 bg-white/15 backdrop-blur-md border border-white/20">
+                        {post.category}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="relative z-10 mt-8">
@@ -466,7 +525,7 @@ export default function NotionArticleView({
               </div>
             ) : (
               <div className="relative z-10 px-6 sm:px-10 md:px-12 pt-7 sm:pt-10">
-                <div className="mb-5">
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                   <button
                     onClick={handleBackHome}
                     className="inline-flex items-center gap-1.5 text-xs font-print tracking-[0.12em] transition hover:opacity-75"
@@ -475,6 +534,41 @@ export default function NotionArticleView({
                     <ArrowLeft className="w-3.5 h-3.5" />
                     返回首页
                   </button>
+                  {post && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCopyMarkdown}
+                        data-cursor="action"
+                        title="一键复制完整 Markdown 原文"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono transition hover:border-[var(--accent)]"
+                        style={{
+                          border: '1px solid var(--rule-strong)',
+                          color: copiedMd ? '#22c55e' : 'var(--tab-ink)'
+                        }}
+                      >
+                        {copiedMd ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedMd ? '已复制 MD' : '复制 MD'}</span>
+                      </button>
+                      {mdHref && (
+                        <a
+                          href={mdHref}
+                          target="_blank"
+                          rel="noreferrer"
+                          data-cursor="action"
+                          title="查看纯 Markdown 原文"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono transition hover:border-[var(--accent)]"
+                          style={{
+                            border: '1px solid var(--rule-strong)',
+                            color: 'var(--muted)'
+                          }}
+                        >
+                          <FileText className="w-3 h-3" />
+                          <span>.md</span>
+                        </a>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {post && (

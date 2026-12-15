@@ -5,8 +5,14 @@ import { getRadarSignals, getSiteData } from '@/lib/notion'
 export const revalidate = 60
 
 export const metadata: Metadata = {
-  title: '观澜雷达 · 情报流 · 剑仙',
-  description: '由 Grok Bot 自动追踪整理的 X 深度安全文章、热点漏洞事件与前沿学术论文情报流。'
+  title: '观澜雷达 · 信息流 · 剑仙',
+  description: '由 Grok Bot 自动追踪整理的 X 深度安全文章、热点漏洞事件与前沿学术论文信息流。',
+  alternates: {
+    canonical: '/radar',
+    types: {
+      'text/markdown': '/radar.md'
+    }
+  }
 }
 
 export default async function RadarPage() {

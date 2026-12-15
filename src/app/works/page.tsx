@@ -7,7 +7,13 @@ export const revalidate = 60
 
 export const metadata: Metadata = {
   title: '开源作品陈列柜 · 剑仙',
-  description: '收录公开维护的开源安全工具、工程实践与实验性项目，支持 Notion 编排与 GitHub 实时星标同步。'
+  description: '收录公开维护的开源安全工具、工程实践与实验性项目，支持 Notion 编排与 GitHub 实时星标同步。',
+  alternates: {
+    canonical: '/works',
+    types: {
+      'text/markdown': '/works.md'
+    }
+  }
 }
 
 export default async function WorksPage() {
