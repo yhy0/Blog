@@ -318,7 +318,7 @@ export default function NotionArticleView({
         document.execCommand('copy')
         document.body.removeChild(ta)
       }
-      soundscape.playChime(0.28)
+      soundscape.playShutterClick(0.55)
       setCopiedMd(true)
       window.setTimeout(() => setCopiedMd(false), 2000)
     } catch {
@@ -408,6 +408,11 @@ export default function NotionArticleView({
                       'linear-gradient(180deg, rgba(10,12,16,0.48) 0%, rgba(10,12,16,0.68) 60%, rgba(10,12,16,0.88) 100%)'
                   }}
                 />
+                {/* Reeded Glass (长虹玻璃) architectural fluted lower veil */}
+                <div
+                  aria-hidden="true"
+                  className="reeded-glass absolute inset-x-0 bottom-0 h-28 sm:h-32 pointer-events-none"
+                />
 
                 <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
                   <button
@@ -454,17 +459,17 @@ export default function NotionArticleView({
                 </div>
 
                 <div className="relative z-10 mt-8">
-                  <h1 className="font-print font-black text-2xl sm:text-4xl leading-[1.32] tracking-[0.04em] text-white drop-shadow-sm">
+                  <h1 className="stagger-1 font-print font-black text-2xl sm:text-4xl leading-[1.32] tracking-[0.04em] text-white drop-shadow-sm">
                     {post.title}
                   </h1>
 
                   {post.summary && (
-                    <p className="font-hand text-sm sm:text-base leading-relaxed mt-3 text-white/80 max-w-3xl">
+                    <p className="stagger-2 font-hand text-sm sm:text-base leading-relaxed mt-3 text-white/80 max-w-3xl">
                       {post.summary}
                     </p>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-4 text-xs mt-5 text-white/75">
+                  <div className="stagger-3 flex flex-wrap items-center gap-4 text-xs mt-5 text-white/75">
                     {post.date && (
                       <span className="inline-flex items-center gap-1.5 font-mono">
                         <Calendar className="w-3.5 h-3.5" />
@@ -576,7 +581,7 @@ export default function NotionArticleView({
                     {post.category && <div className="folio mb-3">{post.category}</div>}
 
                     <h1
-                      className="font-print font-black text-3xl sm:text-4xl leading-[1.32] tracking-[0.04em]"
+                      className="stagger-1 font-print font-black text-3xl sm:text-4xl leading-[1.32] tracking-[0.04em]"
                       style={{ color: 'var(--ink-strong)' }}
                     >
                       {post.title}
@@ -584,7 +589,7 @@ export default function NotionArticleView({
 
                     {post.summary && (
                       <p
-                        className="font-hand text-base sm:text-lg leading-relaxed mt-3.5"
+                        className="stagger-2 font-hand text-base sm:text-lg leading-relaxed mt-3.5"
                         style={{ color: 'var(--muted)' }}
                       >
                         {post.summary}
@@ -592,7 +597,7 @@ export default function NotionArticleView({
                     )}
 
                     <div
-                      className="flex flex-wrap items-center gap-4 text-xs mt-5"
+                      className="stagger-3 flex flex-wrap items-center gap-4 text-xs mt-5"
                       style={{ color: 'var(--muted)' }}
                     >
                       {post.date && (
@@ -799,7 +804,7 @@ export default function NotionArticleView({
           <div
             onClick={(e) => e.stopPropagation()}
             onMouseMove={handleGlassMove}
-            className="mac-glass w-full max-w-xl rounded-[26px] p-5"
+            className="mac-glass spring-modal-enter w-full max-w-xl rounded-[26px] p-5"
           >
             <div
               className="relative z-10 flex items-center gap-3 pb-3.5"

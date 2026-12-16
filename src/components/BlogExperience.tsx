@@ -28,11 +28,13 @@ import { useRouteTransition } from './RouteTransitionProvider'
 import { soundscape } from '@/lib/soundscape'
 import type { BlogPost, NavPage, RadarSignal, SiteData } from '@/lib/notion'
 import type { CreatorStats } from '@/lib/creatorStats'
+import type { TelemetryDailyPoint } from '@/lib/telemetry'
 
 interface BlogExperienceProps {
   siteData: SiteData
   creatorStats: CreatorStats
   radarSignals?: RadarSignal[]
+  dailyTrend?: TelemetryDailyPoint[]
 }
 
 type ArchiveView = NavSection
@@ -67,7 +69,8 @@ const PAGE_SIZE = 10
 export default function BlogExperience({
   siteData,
   creatorStats,
-  radarSignals = []
+  radarSignals = [],
+  dailyTrend = []
 }: BlogExperienceProps) {
   const router = useRouter()
   const { navigate, isTransitioning } = useRouteTransition()
@@ -562,6 +565,7 @@ export default function BlogExperience({
               sitePv={siteViews.pv}
               siteUv={siteViews.uv}
               totalPosts={siteData.totalCount}
+              dailyTrend={dailyTrend}
             />
             <RadarTicker signals={radarSignals} mood={mood} />
           </>
@@ -1025,7 +1029,7 @@ export default function BlogExperience({
           <div
             onClick={(e) => e.stopPropagation()}
             onMouseMove={handleGlassMove}
-            className="mac-glass w-full max-w-xl rounded-[26px] p-5"
+            className="mac-glass spring-modal-enter w-full max-w-xl rounded-[26px] p-5"
           >
             <div
               className="relative z-10 flex items-center gap-3 pb-3.5"

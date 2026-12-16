@@ -155,7 +155,24 @@ export default function RouteTransitionProvider({ children }: { children: ReactN
 
       pushTimerRef.current = window.setTimeout(() => {
         setState((prev) => (prev.active ? { ...prev, phase: 'holding' } : prev))
-        router.push(href)
+        const doc = document as Document & {
+          startViewTransition?: (cb: () => void) => { finished: Promise<void> }
+        }
+        const prefersReduced =
+          typeof window !== 'undefined' &&
+          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+        if (typeof doc.startViewTransition === 'function' && !prefersReduced) {
+          document.documentElement.dataset.routeTransition = direction
+          const vt = doc.startViewTransition(() => {
+            router.push(href)
+          })
+          vt.finished.finally(() => {
+            delete document.documentElement.dataset.routeTransition
+          })
+        } else {
+          router.push(href)
+        }
       }, PUSH_DELAY_MS)
 
       // Safety fallback in case navigation is aborted or identical

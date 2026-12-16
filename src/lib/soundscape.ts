@@ -1,11 +1,28 @@
 // Zero-dependency procedural Web Audio soundscape:
-// Gentle filtered mountain wind + Chinese pentatonic chimes + ethereal sword resonance
+// Filtered mountain wind + Chinese pentatonic chimes (ADSR + lowpass sweep + convolution reverb)
+// + ethereal sword resonance + tactile Foley/Earcon micro-interactions
 
 const PENTATONIC_HZ = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25]
+
+function createImpulseResponse(ctx: AudioContext, duration = 1.75, decay = 2.8): AudioBuffer {
+  const length = Math.floor(ctx.sampleRate * duration)
+  const impulse = ctx.createBuffer(2, length, ctx.sampleRate)
+  for (let ch = 0; ch < 2; ch++) {
+    const channel = impulse.getChannelData(ch)
+    for (let i = 0; i < length; i++) {
+      const t = i / length
+      // Soft exponential hall decay with gentle early-reflection bloom
+      const env = Math.pow(1 - t, decay) * (0.35 + 0.65 * Math.min(1, i / (ctx.sampleRate * 0.025)))
+      channel[i] = (Math.random() * 2 - 1) * env
+    }
+  }
+  return impulse
+}
 
 class CinemaSoundscape {
   private ctx: AudioContext | null = null
   private masterGain: GainNode | null = null
+  private reverbSend: ConvolverNode | null = null
   private windGain: GainNode | null = null
   private windFilter: BiquadFilterNode | null = null
   private enabled = false
@@ -35,6 +52,18 @@ class CinemaSoundscape {
       master.gain.value = 0.0001
       master.connect(ctx.destination)
 
+      // Procedural Convolution Reverb bus (mountain hall resonance)
+      const convolver = ctx.createConvolver()
+      convolver.buffer = createImpulseResponse(ctx, 1.8, 2.9)
+      const reverbFilter = ctx.createBiquadFilter()
+      reverbFilter.type = 'lowpass'
+      reverbFilter.frequency.value = 2200
+      const reverbWet = ctx.createGain()
+      reverbWet.gain.value = 0.24
+      convolver.connect(reverbFilter)
+      reverbFilter.connect(reverbWet)
+      reverbWet.connect(master)
+
       const bufferSize = ctx.sampleRate * 3
       const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate)
       const output = noiseBuffer.getChannelData(0)
@@ -63,10 +92,19 @@ class CinemaSoundscape {
 
       this.ctx = ctx
       this.masterGain = master
+      this.reverbSend = convolver
       this.windGain = wGain
       this.windFilter = filter
     }
     return this.ctx
+  }
+
+  private connectOutput(node: AudioNode, sendReverb = true) {
+    if (!this.masterGain) return
+    node.connect(this.masterGain)
+    if (sendReverb && this.reverbSend) {
+      node.connect(this.reverbSend)
+    }
   }
 
   public enable() {
@@ -99,6 +137,7 @@ class CinemaSoundscape {
     this.windGain.gain.setTargetAtTime(vol, now, 0.25)
   }
 
+  // Pentatonic chime with warm ADSR envelope + lowpass filter sweep + convolution reverb
   public playChime(intensity = 0.35, noteIndex?: number) {
     if (!this.enabled || !this.ctx || !this.masterGain) return
     const now = this.ctx.currentTime
@@ -110,6 +149,7 @@ class CinemaSoundscape {
 
     const osc = this.ctx.createOscillator()
     const harmonic = this.ctx.createOscillator()
+    const lpf = this.ctx.createBiquadFilter()
     const env = this.ctx.createGain()
 
     osc.type = 'sine'
@@ -117,22 +157,31 @@ class CinemaSoundscape {
     harmonic.type = 'triangle'
     harmonic.frequency.setValueAtTime(freq * 2, now)
 
+    lpf.type = 'lowpass'
+    lpf.frequency.setValueAtTime(3400, now)
+    lpf.frequency.exponentialRampToValueAtTime(680, now + 1.8)
+    lpf.Q.value = 0.9
+
     const harmGain = this.ctx.createGain()
     harmGain.gain.value = 0.14
 
+    // Soft ADSR envelope
+    const peak = 0.18 * intensity
     env.gain.setValueAtTime(0.0001, now)
-    env.gain.linearRampToValueAtTime(0.18 * intensity, now + 0.03)
-    env.gain.exponentialRampToValueAtTime(0.0001, now + 2.4)
+    env.gain.linearRampToValueAtTime(peak, now + 0.028)
+    env.gain.exponentialRampToValueAtTime(peak * 0.42, now + 0.32)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 2.35)
 
-    osc.connect(env)
+    osc.connect(lpf)
     harmonic.connect(harmGain)
-    harmGain.connect(env)
-    env.connect(this.masterGain)
+    harmGain.connect(lpf)
+    lpf.connect(env)
+    this.connectOutput(env, true)
 
     osc.start(now)
     harmonic.start(now)
-    osc.stop(now + 2.5)
-    harmonic.stop(now + 2.5)
+    osc.stop(now + 2.45)
+    harmonic.stop(now + 2.45)
   }
 
   public playSunburstChord() {
@@ -142,29 +191,78 @@ class CinemaSoundscape {
     })
   }
 
-  // Ethereal metallic-silk sword resonance (清越剑鸣泛音)
+  // Ethereal metallic-silk sword resonance (清越剑鸣泛音 + 低通扫频)
   public playSwordDraw(power = 0.75) {
     if (!this.enabled || !this.ctx || !this.masterGain) return
     const now = this.ctx.currentTime
     const freqs = [587.33, 880, 1174.66, 1760]
+
+    const lpf = this.ctx.createBiquadFilter()
+    lpf.type = 'lowpass'
+    lpf.frequency.setValueAtTime(4800, now)
+    lpf.frequency.exponentialRampToValueAtTime(1100, now + 1.45)
+    this.connectOutput(lpf, true)
+
     freqs.forEach((f, idx) => {
-      if (!this.ctx || !this.masterGain) return
+      if (!this.ctx) return
       const osc = this.ctx.createOscillator()
       const env = this.ctx.createGain()
       osc.type = idx % 2 === 0 ? 'sine' : 'triangle'
       osc.frequency.setValueAtTime(f * 0.92, now)
-      osc.frequency.exponentialRampToValueAtTime(f, now + 0.09)
-      osc.frequency.exponentialRampToValueAtTime(f * 0.995, now + 1.7)
+      osc.frequency.exponentialRampToValueAtTime(f, now + 0.085)
+      osc.frequency.exponentialRampToValueAtTime(f * 0.995, now + 1.65)
 
       env.gain.setValueAtTime(0.0001, now)
-      env.gain.linearRampToValueAtTime((0.085 / (idx + 1)) * power, now + 0.04)
+      env.gain.linearRampToValueAtTime((0.085 / (idx + 1)) * power, now + 0.036)
       env.gain.exponentialRampToValueAtTime(0.0001, now + 1.5 - idx * 0.18)
 
       osc.connect(env)
-      env.connect(this.masterGain)
+      env.connect(lpf)
       osc.start(now)
       osc.stop(now + 1.6)
     })
+  }
+
+  // Tactile mechanical shutter / Leica-like Earcon for Copy-MD & AI triggers
+  public playShutterClick(intensity = 0.55) {
+    if (!this.enabled || !this.ctx || !this.masterGain) return
+    const now = this.ctx.currentTime
+
+    // Short pitch-dropped woody/metallic click transient
+    const osc = this.ctx.createOscillator()
+    const env = this.ctx.createGain()
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(1680, now)
+    osc.frequency.exponentialRampToValueAtTime(460, now + 0.032)
+
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.linearRampToValueAtTime(0.14 * intensity, now + 0.004)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.048)
+
+    osc.connect(env)
+    this.connectOutput(env, false)
+    osc.start(now)
+    osc.stop(now + 0.055)
+  }
+
+  // Subtle tactile detent tick for citation anchoring & micro-hover cues
+  public playTick(intensity = 0.3) {
+    if (!this.enabled || !this.ctx || !this.masterGain) return
+    const now = this.ctx.currentTime
+    const osc = this.ctx.createOscillator()
+    const env = this.ctx.createGain()
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(920, now)
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.022)
+
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.linearRampToValueAtTime(0.07 * intensity, now + 0.003)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.028)
+
+    osc.connect(env)
+    this.connectOutput(env, false)
+    osc.start(now)
+    osc.stop(now + 0.035)
   }
 }
 

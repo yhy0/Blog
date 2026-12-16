@@ -92,6 +92,23 @@ const FRAGMENT_SHADER = /* glsl */ `
     return v;
   }
 
+  // Divergence-free 2D Curl Noise (旋度噪声流场) for organic ink/vapor vortex drift
+  vec2 curlNoise(vec2 p) {
+    float eps = 0.08;
+    float n1 = fbm(p + vec2(0.0, eps));
+    float n2 = fbm(p - vec2(0.0, eps));
+    float n3 = fbm(p + vec2(eps, 0.0));
+    float n4 = fbm(p - vec2(eps, 0.0));
+    float dndy = (n1 - n2) / (2.0 * eps);
+    float dndx = (n3 - n4) / (2.0 * eps);
+    return vec2(dndy, -dndx);
+  }
+
+  // Signed Distance Field (SDF) for optical pointer aura ring
+  float sdCircle(vec2 p, float r) {
+    return length(p) - r;
+  }
+
   // Cover-fit UV preserving 16:9 artwork aspect ratio on any viewport
   vec2 getCoverUv(vec2 uv, float zoom, vec2 pan) {
     float screenAspect = uResolution.x / max(uResolution.y, 1.0);
@@ -153,16 +170,18 @@ const FRAGMENT_SHADER = /* glsl */ `
     vec2 mouseOffset = (uMouse - 0.5) * 2.0;
     vec2 parallax = mouseOffset * (0.008 + depth * 0.022) * (1.0 - uReadingMode * 0.55);
 
-    // 3. Subtle living ink/smoke atmospheric drift (only gentle motion, never distorts art)
-    float flowN1 = fbm(baseUv * 3.4 + vec2(uTime * 0.045, -uTime * 0.032));
-    float flowN2 = fbm(baseUv * 3.4 + vec2(-uTime * 0.035, uTime * 0.04) + 4.2);
-    vec2 inkDrift = (vec2(flowN1, flowN2) - 0.5) * (0.0045 + depth * 0.006);
+    // 3. Divergence-free Curl Noise atmospheric vortex drift
+    vec2 curl = curlNoise(baseUv * 3.1 + vec2(uTime * 0.036, -uTime * 0.028));
+    vec2 inkDrift = curl * (0.0022 + depth * 0.0036) * (1.0 - uReadingMode * 0.35);
 
-    // 4. Tactile cursor optical lens / fluid-air displacement
+    // 4. Tactile cursor optical lens / SDF Fresnel rim + fluid-air displacement
     vec2 toMouse = uv - uMouse;
     vec2 toMouseAspect = vec2(toMouse.x * aspect, toMouse.y);
     float mDist = length(toMouseAspect);
     float mInfluence = exp(-mDist * mDist * 18.0);
+    float mouseSpeed = clamp(length(uMouseVel), 0.0, 1.4);
+    float sdfRing = abs(sdCircle(toMouseAspect, 0.075 + mouseSpeed * 0.035));
+    float fresnelRim = exp(-sdfRing * 78.0) * smoothstep(0.04, 0.45, mouseSpeed) * (1.0 - uReadingMode * 0.65);
     vec2 mouseRipple = -uMouseVel * mInfluence * 0.14 + normalize(toMouseAspect + 1e-4) * sin(mDist * 22.0 - uTime * 3.5) * mInfluence * 0.0022;
 
     // 5. Click Refractive Optical Shockwave Ring (pure film-VFX light refraction)
@@ -192,9 +211,14 @@ const FRAGMENT_SHADER = /* glsl */ `
       color = sampleOpticalBokeh(finalUv, uBlur);
     }
 
-    // 7. Subtle optical highlight along cursor & shockwave crest
-    float crestGlow = ringEnv * 0.18 + mInfluence * length(uMouseVel) * 0.55;
-    color += mix(vec3(0.06, 0.08, 0.11), vec3(0.95, 0.88, 0.76), uMoodDark) * crestGlow;
+    // 7. Selective Bloom Threshold + Subsurface Scatter Tint + SDF Fresnel Rim Highlight
+    float colLum = dot(color, vec3(0.299, 0.587, 0.114));
+    float bloomMask = smoothstep(0.72, 1.0, colLum) * uMoodDark;
+    vec3 sssTint = vec3(0.96, 0.58, 0.28);
+    color += sssTint * bloomMask * 0.16;
+
+    float crestGlow = ringEnv * 0.18 + mInfluence * mouseSpeed * 0.52 + fresnelRim * 0.26;
+    color += mix(vec3(0.06, 0.08, 0.11), vec3(0.96, 0.86, 0.72), uMoodDark) * crestGlow;
 
     // 8. Cinema vignette & reading-mode calm veil
     float vig = smoothstep(1.08, 0.24, radial);

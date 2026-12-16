@@ -1,8 +1,9 @@
 'use client'
 
-import { useMemo, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useState, type MouseEvent } from 'react'
 import { ArrowUpRight, BrainCircuit, Send, Sparkles, X } from 'lucide-react'
 import type { BlogPost, SiteData } from '@/lib/notion'
+import { soundscape } from '@/lib/soundscape'
 
 interface AiOracleModalProps {
   open: boolean
@@ -23,6 +24,11 @@ const QUICK_PROMPTS = [
   '检索安全研究、漏洞或开源工具相关文章',
   '列出博客里出现最多的技术标签'
 ]
+
+function formatCitationTrail(posts: BlogPost[]): string {
+  if (posts.length === 0) return ''
+  return posts.map((_, idx) => `[${idx + 1}]`).join('')
+}
 
 function synthesizeAnswer(query: string, siteData: SiteData): OracleAnswer {
   const q = query.trim()
@@ -55,7 +61,7 @@ function synthesizeAnswer(query: string, siteData: SiteData): OracleAnswer {
     const latest = posts.slice(0, 4)
     return {
       query: q,
-      summary: `剑仙知识库目前共实时索引 ${siteData.totalCount} 篇 Notion 公开文章，核心内容分布在 ${topCats || '多个技术专栏'}。整体脉络聚焦实战安全研究、工程架构与 AI 时代独立开发，以下为最新代表篇目：`,
+      summary: `剑仙知识库目前共实时索引 ${siteData.totalCount} 篇 Notion 公开文章，核心内容分布在 ${topCats || '多个技术专栏'}。整体脉络聚焦实战安全研究、工程架构与 AI 时代独立开发，最新代表篇目可对照参考 ${formatCitationTrail(latest)}：`,
       matched: latest
     }
   }
@@ -63,9 +69,10 @@ function synthesizeAnswer(query: string, siteData: SiteData): OracleAnswer {
   // Intent: recommend top 3
   if (/推荐|值得|精读|最新/.test(q)) {
     const picked = posts.slice(0, 3)
+    const titles = picked.map((p, i) => `《${p.title}》[${i + 1}]`).join('、')
     return {
       query: q,
-      summary: `结合时效性与主题代表性，为你精选了 ${picked.length} 篇入口文章，点击即可直接展卷阅读：`,
+      summary: `结合时效性与主题代表性，为你精选了 ${picked.length} 篇入口文章：${titles}。悬停编号可高亮锚定来源，点击直接展卷阅读：`,
       matched: picked
     }
   }
@@ -79,12 +86,13 @@ function synthesizeAnswer(query: string, siteData: SiteData): OracleAnswer {
       .slice(0, 8)
       .map(([name, cnt]) => `#${name}(${cnt})`)
       .join(' · ')
+    const sample = posts.slice(0, 4)
     return {
       query: q,
       summary: topTags
-        ? `全站高频知识标签依次为：${topTags}。你可以直接点击下方相关文章深入阅读：`
-        : '当前文章暂未设置高频标签，已为你列出最新文章：',
-      matched: posts.slice(0, 4)
+        ? `全站高频知识标签依次为：${topTags}。可按引用锚点 ${formatCitationTrail(sample)} 深入对应文章：`
+        : `当前文章暂未设置高频标签，已为你列出最新文章 ${formatCitationTrail(sample)}：`,
+      matched: sample
     }
   }
 
@@ -108,16 +116,17 @@ function synthesizeAnswer(query: string, siteData: SiteData): OracleAnswer {
     .map((item) => item.post)
 
   if (scored.length === 0) {
+    const fallback = posts.slice(0, 3)
     return {
       query: q,
-      summary: `在已索引的 ${siteData.totalCount} 篇 Notion 文章中未找到与「${q}」强匹配的内容，为你列出近期更新作为参考：`,
-      matched: posts.slice(0, 3)
+      summary: `在已索引的 ${siteData.totalCount} 篇 Notion 文章中未找到与「${q}」强匹配的内容，为你列出近期更新作为参考 ${formatCitationTrail(fallback)}：`,
+      matched: fallback
     }
   }
 
   return {
     query: q,
-    summary: `已从全站 ${siteData.totalCount} 篇实时 Notion 文档中为你定位到 ${scored.length} 篇高相关文章（覆盖 ${Array.from(new Set(scored.map((p) => p.category))).join('、')}）：`,
+    summary: `已从全站 ${siteData.totalCount} 篇实时 Notion 文档中为你定位到 ${scored.length} 篇高相关文章（覆盖 ${Array.from(new Set(scored.map((p) => p.category))).join('、')}）${formatCitationTrail(scored)}：`,
     matched: scored
   }
 }
@@ -130,19 +139,83 @@ export default function AiOracleModal({
 }: AiOracleModalProps) {
   const [input, setInput] = useState('')
   const [answer, setAnswer] = useState<OracleAnswer | null>(null)
+  const [streamedLen, setStreamedLen] = useState(0)
+  const [activeCiteIdx, setActiveCiteIdx] = useState<number | null>(null)
 
   const maxCatCount = useMemo(
     () => Math.max(1, ...siteData.categories.map((c) => c.count)),
     [siteData.categories]
   )
 
+  // Streaming Layout Stability: smooth chunked text reveal without vertical layout jump
+  useEffect(() => {
+    if (!answer) {
+      setStreamedLen(0)
+      return
+    }
+    const total = answer.summary.length
+    setStreamedLen(0)
+    let cur = 0
+    const timer = window.setInterval(() => {
+      cur = Math.min(total, cur + 3)
+      setStreamedLen(cur)
+      if (cur >= total) {
+        window.clearInterval(timer)
+      }
+    }, 16)
+    return () => window.clearInterval(timer)
+  }, [answer])
+
   if (!open) return null
 
   const ask = (text: string) => {
     const trimmed = text.trim()
     if (!trimmed) return
+    soundscape.playShutterClick(0.45)
     setInput(trimmed)
+    setActiveCiteIdx(null)
     setAnswer(synthesizeAnswer(trimmed, siteData))
+  }
+
+  const visibleSummary = answer ? answer.summary.slice(0, streamedLen) : ''
+  const isStreaming = Boolean(answer && streamedLen < answer.summary.length)
+
+  // Parse inline [1], [2]... citation tokens into interactive Citation Anchoring pills
+  const renderAnchoredSummary = (text: string, matched: BlogPost[]) => {
+    const parts = text.split(/(\[\d+\])/g)
+    return parts.map((part, i) => {
+      const m = part.match(/^\[(\d+)\]$/)
+      if (!m) return <span key={i}>{part}</span>
+      const idx = Number(m[1]) - 1
+      const target = matched[idx]
+      if (!target) return <span key={i}>{part}</span>
+      const isActive = activeCiteIdx === idx
+      return (
+        <button
+          key={i}
+          type="button"
+          onMouseEnter={() => {
+            setActiveCiteIdx(idx)
+            soundscape.playTick(0.25)
+          }}
+          onMouseLeave={() => setActiveCiteIdx(null)}
+          onClick={(e) => {
+            soundscape.playShutterClick(0.5)
+            onClose()
+            onOpenPost(target.slug || target.id, target.title, e)
+          }}
+          title={`跳转至来源 [${idx + 1}]：${target.title}`}
+          className="inline-flex items-center justify-center align-baseline mx-0.5 px-1.5 py-0 rounded-md font-mono text-[11px] font-semibold transition-all"
+          style={{
+            backgroundColor: isActive ? 'var(--accent)' : 'rgba(128,128,128,0.14)',
+            color: isActive ? '#ffffff' : 'var(--accent)',
+            border: '1px solid var(--rule-strong)'
+          }}
+        >
+          {idx + 1}
+        </button>
+      )
+    })
   }
 
   return (
@@ -152,7 +225,7 @@ export default function AiOracleModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="mac-glass w-full max-w-2xl rounded-[28px] p-6 sm:p-7 max-h-[84vh] flex flex-col"
+        className="mac-glass spring-modal-enter w-full max-w-2xl rounded-[28px] p-6 sm:p-7 max-h-[84vh] flex flex-col"
       >
         {/* Header */}
         <div
@@ -180,10 +253,13 @@ export default function AiOracleModal({
         </div>
 
         {/* Body */}
-        <div className="relative z-10 flex-1 overflow-y-auto py-4 space-y-5">
+        <div
+          className="relative z-10 flex-1 overflow-y-auto py-4 space-y-5"
+          style={{ overflowAnchor: 'none' }}
+        >
           {/* Knowledge Category Radar Bars */}
           {siteData.categories.length > 0 && (
-            <div className="space-y-2">
+            <div className="space-y-2 stagger-1">
               <div className="text-[11px] font-mono uppercase tracking-wider opacity-65">
                 知识图谱维度分布
               </div>
@@ -192,7 +268,7 @@ export default function AiOracleModal({
                   <div key={cat.name} className="space-y-1">
                     <div className="flex justify-between text-xs">
                       <span className="font-print">{cat.name}</span>
-                      <span className="font-mono opacity-70">{cat.count}</span>
+                      <span className="font-mono tabular-nums opacity-70">{cat.count}</span>
                     </div>
                     <div
                       className="h-1.5 rounded-full overflow-hidden"
@@ -213,7 +289,7 @@ export default function AiOracleModal({
           )}
 
           {/* Quick AI Starter Prompts */}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 stagger-2">
             {QUICK_PROMPTS.map((qp) => (
               <button
                 key={qp}
@@ -230,37 +306,66 @@ export default function AiOracleModal({
             ))}
           </div>
 
-          {/* Synthesized Answer + Cited Real Notion Articles */}
+          {/* Synthesized Answer + Citation Anchoring + Streaming Stability */}
           {answer && (
             <div
-              className="rounded-2xl p-4 space-y-3"
+              className="rounded-2xl p-4 space-y-3 stagger-1"
               style={{
                 border: '1px solid var(--rule)',
                 backgroundColor: 'rgba(128,128,128,0.05)'
               }}
             >
-              <p className="text-sm leading-relaxed font-hand">{answer.summary}</p>
+              <p className="text-sm leading-relaxed font-hand min-h-[3.75rem]">
+                {renderAnchoredSummary(visibleSummary, answer.matched)}
+                {isStreaming && (
+                  <span
+                    className="inline-block w-1.5 h-3.5 ml-1 align-middle animate-pulse rounded-xs"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  />
+                )}
+              </p>
               <div className="divide-y divide-current/10">
-                {answer.matched.map((post) => (
-                  <button
-                    key={post.id}
-                    onClick={(e) => {
-                      onClose()
-                      onOpenPost(post.slug || post.id, post.title, e)
-                    }}
-                    className="w-full text-left py-2.5 px-2 rounded-lg hover:bg-current/5 flex items-center justify-between gap-3 transition"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-print font-semibold text-sm truncate">
-                        {post.title}
+                {answer.matched.map((post, idx) => {
+                  const cited = activeCiteIdx === idx
+                  return (
+                    <button
+                      key={post.id}
+                      onMouseEnter={() => setActiveCiteIdx(idx)}
+                      onMouseLeave={() => setActiveCiteIdx(null)}
+                      onClick={(e) => {
+                        soundscape.playShutterClick(0.5)
+                        onClose()
+                        onOpenPost(post.slug || post.id, post.title, e)
+                      }}
+                      className="w-full text-left py-2.5 px-2.5 rounded-xl flex items-center justify-between gap-3 transition-all"
+                      style={{
+                        backgroundColor: cited ? 'rgba(184, 59, 38, 0.1)' : undefined,
+                        boxShadow: cited ? 'inset 2px 0 0 var(--accent)' : undefined
+                      }}
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span
+                          className="mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-md font-mono text-[10px] font-semibold shrink-0 transition-colors"
+                          style={{
+                            backgroundColor: cited ? 'var(--accent)' : 'rgba(128,128,128,0.14)',
+                            color: cited ? '#ffffff' : 'var(--accent)'
+                          }}
+                        >
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-print font-semibold text-sm truncate">
+                            {post.title}
+                          </div>
+                          <div className="text-[11px] font-mono tabular-nums opacity-65 mt-0.5">
+                            {post.category} · {post.date}
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-[11px] opacity-65 mt-0.5">
-                        {post.category} · {post.date}
-                      </div>
-                    </div>
-                    <ArrowUpRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
-                  </button>
-                ))}
+                      <ArrowUpRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                    </button>
+                  )
+                })}
               </div>
             </div>
           )}

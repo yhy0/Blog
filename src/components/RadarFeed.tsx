@@ -838,7 +838,7 @@ export default function RadarFeed({
                               }}
                             >
                               {isExpanded ? (
-                                <div className="space-y-2">
+                                <div className="space-y-2 stagger-1">
                                   {lines.map((line, li) => (
                                     <p key={li}>{line}</p>
                                   ))}

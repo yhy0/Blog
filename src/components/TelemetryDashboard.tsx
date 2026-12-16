@@ -352,7 +352,12 @@ export default function TelemetryDashboard({
       coords[coords.length - 1]
     ]
 
-    return { width, height, padL, padT, innerW, baseY, coords, lineD, areaD, yTicks, xLabels, maxVal }
+    let peakIdx = 0
+    for (let i = 1; i < coords.length; i++) {
+      if (coords[i].val > coords[peakIdx].val) peakIdx = i
+    }
+
+    return { width, height, padL, padT, innerW, baseY, coords, lineD, areaD, yTicks, xLabels, maxVal, peakIdx }
   }, [telemetry.dailyTrend])
 
   const topRegions = telemetry.regions.slice(0, 6)
@@ -522,6 +527,7 @@ export default function TelemetryDashboard({
                             x2={chartData.width - 16}
                             y2={t.y}
                             stroke="var(--rule)"
+                            strokeOpacity="0.55"
                             strokeWidth="1"
                           />
                           <text
@@ -561,9 +567,10 @@ export default function TelemetryDashboard({
                         />
                       )}
 
-                      {/* Interactive Data Points + Full-Column Hover Targets */}
+                      {/* Interactive Data Points + Outlier Peak Highlight + Full-Column Hover Targets */}
                       {chartData.coords.map((pt, idx) => {
                         const isActive = hoveredTrendIdx === idx
+                        const isPeak = idx === chartData.peakIdx && pt.val > 0
                         const isEdge =
                           idx === 0 ||
                           idx === chartData.coords.length - 1 ||
@@ -576,26 +583,39 @@ export default function TelemetryDashboard({
 
                         return (
                           <g key={pt.date}>
-                            {isActive && (
+                            {(isActive || (isPeak && hoveredTrendIdx === null)) && (
                               <circle
                                 cx={pt.x}
                                 cy={pt.y}
-                                r={9}
+                                r={isActive ? 9 : 7.5}
                                 fill="var(--accent)"
-                                opacity="0.22"
+                                opacity={isActive ? 0.24 : 0.16}
                                 className="pointer-events-none"
                               />
                             )}
                             <circle
                               cx={pt.x}
                               cy={pt.y}
-                              r={isActive ? 4.8 : isEdge ? 3.2 : 2.2}
-                              fill={isActive ? 'var(--accent)' : isDusk ? '#0c0d10' : '#ffffff'}
-                              stroke={isActive ? (isDusk ? '#0c0d10' : '#ffffff') : 'var(--accent)'}
+                              r={isActive ? 4.8 : isPeak ? 4 : isEdge ? 3.2 : 2.2}
+                              fill={isActive || isPeak ? 'var(--accent)' : isDusk ? '#0c0d10' : '#ffffff'}
+                              stroke={isActive || isPeak ? (isDusk ? '#0c0d10' : '#ffffff') : 'var(--accent)'}
                               strokeWidth={isActive ? 2 : 1.8}
-                              opacity={isActive || isEdge || hoveredTrendIdx !== null ? 1 : 0.72}
+                              opacity={isActive || isPeak || isEdge || hoveredTrendIdx !== null ? 1 : 0.72}
                               className="pointer-events-none transition-all duration-150"
                             />
+                            {isPeak && hoveredTrendIdx === null && (
+                              <text
+                                x={Math.min(Math.max(pt.x, chartData.padL + 18), chartData.width - 24)}
+                                y={Math.max(pt.y - 11, 11)}
+                                textAnchor="middle"
+                                fontSize="9.5"
+                                fontWeight="600"
+                                fill="var(--accent)"
+                                className="font-mono pointer-events-none"
+                              >
+                                PEAK {formatCompact(pt.val)}
+                              </text>
+                            )}
                             <rect
                               x={prevX}
                               y={chartData.padT - 8}

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import type { CreatorStats } from '@/lib/creatorStats'
 import type { SiteConfig } from '@/lib/notion'
+import type { TelemetryDailyPoint } from '@/lib/telemetry'
 import type { WorldMood } from './CinemaWorld'
 import ScrambleText from './ScrambleText'
 import Magnetic from './Magnetic'
@@ -31,6 +32,7 @@ interface CreatorHubProps {
   sitePv: number
   siteUv: number
   totalPosts: number
+  dailyTrend?: TelemetryDailyPoint[]
 }
 
 const LANG_COLORS: Record<string, string> = {
@@ -74,7 +76,8 @@ export default function CreatorHub({
   mood,
   sitePv,
   siteUv,
-  totalPosts
+  totalPosts,
+  dailyTrend = []
 }: CreatorHubProps) {
   const router = useRouter()
   const { navigate } = useRouteTransition()
@@ -100,6 +103,29 @@ export default function CreatorHub({
   const totalSitePv = liveSitePv + sitePvBase
   const combinedReads = totalSitePv + wechat.totalReads
   const avatarSrc = config.avatar || github.avatarUrl || ''
+
+  // Braun-style micro sparkline for the 14-day telemetry trend inside the 「全网阅读」 card
+  const sparkline = (() => {
+    const pts = dailyTrend.slice(-14)
+    if (pts.length < 2) return null
+    const w = 68
+    const h = 24
+    const pad = 2
+    const vals = pts.map((p) => p.pageViews || p.visits || 0)
+    const maxV = Math.max(...vals, 1)
+    const minV = Math.min(...vals)
+    const span = Math.max(maxV - minV, 1)
+    const coords = vals.map((v, i) => ({
+      x: pad + (i / (vals.length - 1)) * (w - pad * 2),
+      y: pad + (h - pad * 2) - ((v - minV) / span) * (h - pad * 2)
+    }))
+    const lineD = coords
+      .map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+      .join(' ')
+    const last = coords[coords.length - 1]
+    const areaD = `${lineD} L ${last.x.toFixed(1)} ${h} L ${coords[0].x.toFixed(1)} ${h} Z`
+    return { w, h, lineD, areaD, lastX: last.x, lastY: last.y }
+  })()
 
   const handleGlassMove = (e: MouseEvent<HTMLElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
@@ -332,11 +358,42 @@ export default function CreatorHub({
                 <ArrowUpRight className="w-3.5 h-3.5 opacity-45 group-hover:opacity-100 group-hover:text-[var(--accent)] transition" />
               </span>
             </div>
-            <div
-              className="font-mono font-bold text-2xl sm:text-3xl tracking-tight tabular-nums"
-              style={{ color: 'var(--ink-strong)' }}
-            >
-              {combinedReads > 0 ? <RollingNumber value={formatCompact(combinedReads)} /> : 'LIVE'}
+            <div className="flex items-end justify-between gap-2">
+              <div
+                className="font-mono font-bold text-2xl sm:text-3xl tracking-tight tabular-nums"
+                style={{ color: 'var(--ink-strong)' }}
+              >
+                {combinedReads > 0 ? <RollingNumber value={formatCompact(combinedReads)} /> : 'LIVE'}
+              </div>
+              {sparkline && (
+                <svg
+                  viewBox={`0 0 ${sparkline.w} ${sparkline.h}`}
+                  className="w-16 h-6 overflow-visible shrink-0 mb-0.5 opacity-85 group-hover:opacity-100 transition-opacity"
+                  aria-hidden="true"
+                >
+                  <defs>
+                    <linearGradient id="hubSparkGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.36" />
+                      <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.02" />
+                    </linearGradient>
+                  </defs>
+                  <path d={sparkline.areaD} fill="url(#hubSparkGrad)" />
+                  <path
+                    d={sparkline.lineD}
+                    fill="none"
+                    stroke="var(--accent)"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <circle
+                    cx={sparkline.lastX}
+                    cy={sparkline.lastY}
+                    r="2.2"
+                    fill="var(--accent)"
+                  />
+                </svg>
+              )}
             </div>
             <div className="mt-1.5 text-[11px] font-mono opacity-75 truncate" style={{ color: 'var(--muted)' }}>
               {cloudflare?.ok ? (
