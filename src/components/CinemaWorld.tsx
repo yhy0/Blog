@@ -170,35 +170,35 @@ const FRAGMENT_SHADER = /* glsl */ `
     vec2 mouseOffset = (uMouse - 0.5) * 2.0;
     vec2 parallax = mouseOffset * (0.008 + depth * 0.022) * (1.0 - uReadingMode * 0.55);
 
-    // 3. Divergence-free Curl Noise atmospheric vortex drift
-    vec2 curl = curlNoise(baseUv * 3.1 + vec2(uTime * 0.036, -uTime * 0.028));
-    vec2 inkDrift = curl * (0.0022 + depth * 0.0036) * (1.0 - uReadingMode * 0.35);
+    // 3. Divergence-free Curl Noise atmospheric vortex drift (perceptible living ink flow)
+    vec2 curl = curlNoise(baseUv * 3.0 + vec2(uTime * 0.048, -uTime * 0.036));
+    vec2 inkDrift = curl * (0.0055 + depth * 0.0082) * (1.0 - uReadingMode * 0.45);
 
     // 4. Tactile cursor optical lens / SDF Fresnel rim + fluid-air displacement
     vec2 toMouse = uv - uMouse;
     vec2 toMouseAspect = vec2(toMouse.x * aspect, toMouse.y);
     float mDist = length(toMouseAspect);
-    float mInfluence = exp(-mDist * mDist * 18.0);
-    float mouseSpeed = clamp(length(uMouseVel), 0.0, 1.4);
-    float sdfRing = abs(sdCircle(toMouseAspect, 0.075 + mouseSpeed * 0.035));
-    float fresnelRim = exp(-sdfRing * 78.0) * smoothstep(0.04, 0.45, mouseSpeed) * (1.0 - uReadingMode * 0.65);
-    vec2 mouseRipple = -uMouseVel * mInfluence * 0.14 + normalize(toMouseAspect + 1e-4) * sin(mDist * 22.0 - uTime * 3.5) * mInfluence * 0.0022;
+    float mInfluence = exp(-mDist * mDist * 14.0);
+    float mouseSpeed = clamp(length(uMouseVel), 0.0, 1.6);
+    float sdfRing = abs(sdCircle(toMouseAspect, 0.088 + mouseSpeed * 0.045));
+    float fresnelRim = exp(-sdfRing * 62.0) * (0.28 + smoothstep(0.015, 0.32, mouseSpeed) * 0.72) * (1.0 - uReadingMode * 0.65);
+    vec2 mouseRipple = -uMouseVel * mInfluence * 0.2 + normalize(toMouseAspect + 1e-4) * sin(mDist * 20.0 - uTime * 3.8) * mInfluence * 0.0038;
 
-    // 5. Click Refractive Optical Shockwave Ring (pure film-VFX light refraction)
+    // 5. Click Refractive Optical Shockwave Ring (crisp film-VFX light refraction)
     vec2 toShock = uv - uShockPos;
     vec2 toShockAspect = vec2(toShock.x * aspect, toShock.y);
     float sDist = length(toShockAspect);
-    float waveRadius = uShockTime * 0.82;
+    float waveRadius = uShockTime * 0.86;
     float ringDelta = sDist - waveRadius;
-    float ringEnv = exp(-ringDelta * ringDelta * 140.0) * exp(-uShockTime * 2.1) * step(0.0, uShockTime) * step(uShockTime, 1.9);
-    vec2 shockDisplace = normalize(toShockAspect + 1e-4) * ringEnv * 0.028 * sin(ringDelta * 45.0);
+    float ringEnv = exp(-ringDelta * ringDelta * 125.0) * exp(-uShockTime * 1.85) * step(0.0, uShockTime) * step(uShockTime, 2.0);
+    vec2 shockDisplace = normalize(toShockAspect + 1e-4) * ringEnv * 0.044 * sin(ringDelta * 42.0);
 
     vec2 finalUv = clamp(baseUv - parallax + inkDrift + mouseRipple + shockDisplace, vec2(0.002), vec2(0.998));
 
     // 6. Anamorphic Optical Chromatic Dispersion (edges + scroll velocity + click shockwave + article dive)
     vec2 fromCenter = uv - 0.5;
     float radial = length(fromCenter);
-    float caAmount = uChromatic * (0.0025 + radial * 0.011) + ringEnv * 0.012 + uDive * radial * 0.022;
+    float caAmount = uChromatic * (0.0035 + radial * 0.013) + ringEnv * 0.018 + uDive * radial * 0.025;
 
     vec3 color;
     if (caAmount > 0.0006) {
@@ -213,12 +213,33 @@ const FRAGMENT_SHADER = /* glsl */ `
 
     // 7. Selective Bloom Threshold + Subsurface Scatter Tint + SDF Fresnel Rim Highlight
     float colLum = dot(color, vec3(0.299, 0.587, 0.114));
-    float bloomMask = smoothstep(0.72, 1.0, colLum) * uMoodDark;
-    vec3 sssTint = vec3(0.96, 0.58, 0.28);
-    color += sssTint * bloomMask * 0.16;
+    float bloomMask = smoothstep(0.66, 1.0, colLum) * uMoodDark;
+    vec3 sssTint = vec3(0.98, 0.62, 0.30);
+    color += sssTint * bloomMask * 0.26;
 
-    float crestGlow = ringEnv * 0.18 + mInfluence * mouseSpeed * 0.52 + fresnelRim * 0.26;
-    color += mix(vec3(0.06, 0.08, 0.11), vec3(0.96, 0.86, 0.72), uMoodDark) * crestGlow;
+    // 7b. Tyndall Volumetric Light Shafts (丁达尔效应 — 135° top-left locked light axis)
+    float diagCoord = (uv.x * 0.78 + (1.0 - uv.y) * 0.62);
+    float rayWave = fbm(vec2(diagCoord * 6.5 - uTime * 0.045, uTime * 0.03));
+    float rayMask = smoothstep(0.46, 0.82, rayWave) * smoothstep(1.25, 0.05, uv.x + (1.0 - uv.y)) * (1.0 - uReadingMode * 0.5);
+    vec3 rayColor = mix(vec3(0.98, 0.95, 0.88), vec3(0.96, 0.70, 0.42), uMoodDark);
+    color += rayColor * rayMask * (uMoodDark > 0.5 ? 0.075 : 0.045);
+
+    // 7c. Optical Caustics (焦散光斑) around pointer & Anamorphic Horizontal Lens Flare (变形宽银幕眩光)
+    float causticPattern = pow(max(0.0, sin(mDist * 34.0 - uTime * 2.4) * cos(atan(toMouseAspect.y, toMouseAspect.x) * 5.0 + uTime * 0.8)), 3.0);
+    float causticGlow = causticPattern * mInfluence * (0.22 + mouseSpeed * 0.35) * (1.0 - uReadingMode * 0.6);
+    float anamorphicFlare = exp(-abs(toShock.y) * 52.0) * exp(-abs(toShock.x) * 2.4) * exp(-uShockTime * 2.6) * step(0.0, uShockTime) * step(uShockTime, 1.4);
+    vec3 flareColor = mix(vec3(0.28, 0.54, 0.96), vec3(0.48, 0.76, 1.0), uMoodDark);
+    color += flareColor * anamorphicFlare * 0.42;
+
+    // 7d. Cinema Teal-Orange Split Toning (青橙分离) in dark mood
+    if (uMoodDark > 0.5) {
+      vec3 shadowTeal = vec3(0.015, 0.032, 0.048) * (1.0 - colLum);
+      vec3 highAmber = vec3(0.032, 0.018, 0.005) * colLum;
+      color += shadowTeal + highAmber;
+    }
+
+    float crestGlow = ringEnv * 0.32 + mInfluence * mouseSpeed * 0.65 + fresnelRim * 0.42 + causticGlow;
+    color += mix(vec3(0.08, 0.10, 0.14), vec3(0.98, 0.84, 0.66), uMoodDark) * crestGlow;
 
     // 8. Cinema vignette & reading-mode calm veil
     float vig = smoothstep(1.08, 0.24, radial);

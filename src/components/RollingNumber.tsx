@@ -14,6 +14,71 @@ interface RollingNumberProps {
 const REEL_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0']
 const STEP_PERCENT = 100 / REEL_DIGITS.length
 
+interface DigitReelProps {
+  targetIndex: number
+  revealed: boolean
+  duration: number
+  delay: number
+}
+
+/**
+ * Individual digit reel that guarantees a smooth roll from 0 -> targetIndex
+ * both on initial viewport reveal AND when newly mounted during async updates
+ * (e.g., 0 -> 1,234 or 0 -> 4.3k).
+ */
+function DigitReel({ targetIndex, revealed, duration, delay }: DigitReelProps) {
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    let raf1 = 0
+    let raf2 = 0
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        setMounted(true)
+      })
+    })
+    return () => {
+      cancelAnimationFrame(raf1)
+      cancelAnimationFrame(raf2)
+    }
+  }, [])
+
+  const isShown = revealed && mounted
+  const offsetPercent = isShown ? targetIndex * STEP_PERCENT : 0
+
+  return (
+    <span
+      aria-hidden="true"
+      className="relative inline-block overflow-hidden align-baseline"
+      style={{
+        height: '1.08em',
+        lineHeight: '1.08em',
+        transform: 'translateY(0.04em)'
+      }}
+    >
+      <span
+        className="flex flex-col will-change-transform"
+        style={{
+          transform: `translate3d(0, -${offsetPercent}%, 0)`,
+          transition: isShown
+            ? `transform ${duration}ms cubic-bezier(0.16, 1, 0.3, 1) ${delay}ms`
+            : 'none'
+        }}
+      >
+        {REEL_DIGITS.map((d, dIdx) => (
+          <span
+            key={dIdx}
+            className="block text-center"
+            style={{ height: '1.08em', lineHeight: '1.08em' }}
+          >
+            {d}
+          </span>
+        ))}
+      </span>
+    </span>
+  )
+}
+
 /**
  * Mechanical odometer-style vertical rolling number.
  * - Accepts numbers or pre-formatted strings (e.g. "4.3k", "10.6w", "5,735", "03").
@@ -84,8 +149,8 @@ export default function RollingNumber({
         }
       },
       {
-        threshold: 0.12,
-        rootMargin: '0px 0px -2% 0px'
+        threshold: 0.01,
+        rootMargin: '0px'
       }
     )
 
@@ -121,39 +186,15 @@ export default function RollingNumber({
           const digit = ch.charCodeAt(0) - 48
           const col = digitCol++
           const targetIndex = digit === 0 && spinZero && hasNonZeroDigit ? 10 : digit
-          const offsetPercent = revealed ? targetIndex * STEP_PERCENT : 0
 
           return (
-            <span
+            <DigitReel
               key={`d-${idx}`}
-              aria-hidden="true"
-              className="relative inline-block overflow-hidden align-baseline"
-              style={{
-                height: '1.08em',
-                lineHeight: '1.08em',
-                transform: 'translateY(0.04em)'
-              }}
-            >
-              <span
-                className="flex flex-col will-change-transform"
-                style={{
-                  transform: `translate3d(0, -${offsetPercent}%, 0)`,
-                  transition: revealed
-                    ? `transform ${duration + col * 70}ms cubic-bezier(0.16, 1, 0.3, 1) ${col * stagger}ms`
-                    : 'none'
-                }}
-              >
-                {REEL_DIGITS.map((d, dIdx) => (
-                  <span
-                    key={dIdx}
-                    className="block text-center"
-                    style={{ height: '1.08em', lineHeight: '1.08em' }}
-                  >
-                    {d}
-                  </span>
-                ))}
-              </span>
-            </span>
+              targetIndex={targetIndex}
+              revealed={revealed}
+              duration={duration + col * 70}
+              delay={col * stagger}
+            />
           )
         }
 

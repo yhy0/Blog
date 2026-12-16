@@ -28,7 +28,6 @@ import ScrambleText from './ScrambleText'
 import Magnetic from './Magnetic'
 import RollingNumber from './RollingNumber'
 import { useRouteTransition } from './RouteTransitionProvider'
-import { soundscape } from '@/lib/soundscape'
 import type { NavPage, SiteData, WorkItem } from '@/lib/notion'
 import type { CreatorStats, GitHubRepo } from '@/lib/creatorStats'
 
@@ -340,7 +339,6 @@ export default function WorksShowcase({
   const selectMood = (next: WorldMood) => {
     setMood(next)
     window.localStorage.setItem('fireline-world-mood', next)
-    soundscape.playChime(0.35)
   }
 
   const handleBackHome = () => {

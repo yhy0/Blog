@@ -11,11 +11,11 @@ import CinemaWorld, { type WorldMood } from './CinemaWorld'
 import SiteHeader, { type NavSection } from './SiteHeader'
 import { useRouteTransition } from './RouteTransitionProvider'
 import AiOracleModal from './AiOracleModal'
+import ArticleAiCompanion from './ArticleAiCompanion'
 import CommentSection from './CommentSection'
 import PrecisionCursor from './PrecisionCursor'
 import RollingNumber from './RollingNumber'
 import CareerTimeline, { extractCareerTimeline } from './CareerTimeline'
-import { soundscape } from '@/lib/soundscape'
 
 const NotionRenderer = dynamic(
   () => import('react-notion-x').then((m) => m.NotionRenderer),
@@ -238,7 +238,6 @@ export default function NotionArticleView({
   const selectMood = (next: WorldMood) => {
     setMood(next)
     window.localStorage.setItem('fireline-world-mood', next)
-    soundscape.playChime(0.35)
   }
 
   const handleSelectSection = (section: NavSection) => {
@@ -318,7 +317,6 @@ export default function NotionArticleView({
         document.execCommand('copy')
         document.body.removeChild(ta)
       }
-      soundscape.playShutterClick(0.55)
       setCopiedMd(true)
       window.setTimeout(() => setCopiedMd(false), 2000)
     } catch {
@@ -380,39 +378,34 @@ export default function NotionArticleView({
         onOpenSearch={() => setCmdOpen(true)}
       />
 
-      <main className="relative z-10 w-[min(94%,1240px)] mx-auto pt-24 sm:pt-28 pb-28">
-        <div
-          className={
-            hasToc
-              ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_250px] gap-6 items-start'
-              : 'max-w-6xl mx-auto'
-          }
-        >
+      <main className="relative z-10 w-[min(94%,1280px)] mx-auto pt-24 sm:pt-28 pb-28">
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_280px] gap-6 items-start">
           {/* Main Article Reading Sheet */}
           <article
             onMouseMove={handleGlassMove}
             className="mac-glass article-dolly-in rounded-[30px] overflow-hidden"
           >
-            {/* Immersive Cover Banner Header (matches original NotionNext cover-as-header-backdrop) */}
+            {/* Immersive Cover Banner Header with Architectural Reeded Glass Lower Veil */}
             {post && post.cover ? (
-              <div className="relative min-h-[250px] sm:min-h-[290px] flex flex-col justify-between p-6 sm:p-10 md:p-12 overflow-hidden">
+              <div className="relative min-h-[300px] sm:min-h-[340px] flex flex-col justify-between overflow-hidden">
                 <img
                   src={post.cover}
                   alt={post.title}
-                  className="absolute inset-0 w-full h-full object-cover scale-105 brightness-[0.68]"
+                  className="absolute inset-0 w-full h-full object-cover scale-105 brightness-[0.82]"
                 />
                 <div
                   className="absolute inset-0"
                   style={{
                     background:
-                      'linear-gradient(180deg, rgba(10,12,16,0.48) 0%, rgba(10,12,16,0.68) 60%, rgba(10,12,16,0.88) 100%)'
+                      'linear-gradient(180deg, rgba(10,12,16,0.34) 0%, rgba(10,12,16,0.18) 46%, rgba(10,12,16,0.52) 100%)'
                   }}
                 />
-                {/* Reeded Glass (长虹玻璃) architectural fluted lower veil */}
+                {/* Prominent Reeded Glass (长虹玻璃) fluted optical band behind title/meta */}
                 <div
                   aria-hidden="true"
-                  className="reeded-glass absolute inset-x-0 bottom-0 h-28 sm:h-32 pointer-events-none"
+                  className="reeded-glass-strong absolute inset-x-0 bottom-0 h-[56%] pointer-events-none"
                 />
+                <div className="relative z-10 flex flex-col justify-between flex-1 p-6 sm:p-10 md:p-12">
 
                 <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
                   <button
@@ -526,6 +519,7 @@ export default function NotionArticleView({
                       </span>
                     )}
                   </div>
+                </div>
                 </div>
               </div>
             ) : (
@@ -673,6 +667,18 @@ export default function NotionArticleView({
 
             {/* Article Body + Comments */}
             <div className="relative z-10 p-6 sm:p-10 md:p-12">
+              <div className="xl:hidden">
+                <ArticleAiCompanion
+                  post={post}
+                  recordMap={recordMap}
+                  mood={mood}
+                  readPercent={readPercent}
+                  copiedMd={copiedMd}
+                  onCopyMarkdown={handleCopyMarkdown}
+                  onOpenAi={() => setAiOpen(true)}
+                  compact={true}
+                />
+              </div>
               {error || !recordMap ? (
                 <div
                   className="p-6 rounded-2xl text-sm"
@@ -712,9 +718,18 @@ export default function NotionArticleView({
             </div>
           </article>
 
-          {/* Right Sticky Table of Contents Sidebar (auto-parsed from Notion H1/H2/H3) */}
-          {hasToc && (
-            <aside className="hidden xl:block sticky top-24 toc-dolly-in">
+          {/* Right Sticky AI Companion + Table of Contents Rail */}
+          <aside className="hidden xl:block sticky top-24 toc-dolly-in">
+            <ArticleAiCompanion
+              post={post}
+              recordMap={recordMap}
+              mood={mood}
+              readPercent={readPercent}
+              copiedMd={copiedMd}
+              onCopyMarkdown={handleCopyMarkdown}
+              onOpenAi={() => setAiOpen(true)}
+            />
+            {hasToc && (
               <div
                 onMouseMove={handleGlassMove}
                 className="mac-glass rounded-[24px] p-5"
@@ -772,8 +787,8 @@ export default function NotionArticleView({
                   </nav>
                 </div>
               </div>
-            </aside>
-          )}
+            )}
+          </aside>
         </div>
       </main>
 

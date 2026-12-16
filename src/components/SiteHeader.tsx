@@ -2,12 +2,11 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowUpRight, BrainCircuit, Github, Search, Volume2, VolumeX } from 'lucide-react'
+import { ArrowUpRight, BrainCircuit, Github, Search } from 'lucide-react'
 import type { WorldMood } from './CinemaWorld'
 import SwordLogo from './SwordLogo'
 import Magnetic from './Magnetic'
 import ScrambleText from './ScrambleText'
-import { soundscape } from '@/lib/soundscape'
 import type { NavPage, SiteConfig } from '@/lib/notion'
 
 export type NavSection = 'posts' | 'archive' | 'tags'
@@ -93,7 +92,6 @@ export default function SiteHeader({
   const headerShellRef = useRef<HTMLDivElement>(null)
   const transitionTimerRef = useRef<number | null>(null)
   const [ambientOpen, setAmbientOpen] = useState(false)
-  const [audioOn, setAudioOn] = useState(false)
   const [realmFx, setRealmFx] = useState<{ mood: MoodMeta; key: number } | null>(null)
 
   const activeMoodObj = WORLD_MOODS.find((m) => m.id === mood) || WORLD_MOODS[0]
@@ -131,17 +129,12 @@ export default function SiteHeader({
     e.currentTarget.style.setProperty('--gy', `${e.clientY - rect.top}px`)
   }
 
-  const toggleAudio = () => {
-    setAudioOn(soundscape.toggle())
-  }
-
   // Cinematic "Sword-Slash Realm Transition" (一剑换天地)
   const triggerMoodSwitch = (nextMood: WorldMood) => {
     setAmbientOpen(false)
     if (nextMood === mood) return
 
     const meta = WORLD_MOODS.find((m) => m.id === nextMood) || WORLD_MOODS[0]
-    soundscape.playSwordDraw(0.65)
 
     // Launch fullscreen sword-qi slash overlay
     setRealmFx({ mood: meta, key: Date.now() })
@@ -359,8 +352,8 @@ export default function SiteHeader({
 
               <button
                 onClick={() => setAmbientOpen((prev) => !prev)}
-                title={`当前意境：${activeMoodObj.label}（点击切换画卷与声景）`}
-                aria-label="切换画卷意境与声景"
+                title={`当前意境：${activeMoodObj.label}（点击切换画卷意境）`}
+                aria-label="切换画卷意境"
                 aria-expanded={ambientOpen}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full transition hover:bg-current/5"
                 style={{
@@ -482,34 +475,6 @@ export default function SiteHeader({
                   })}
                 </div>
 
-                <div
-                  className="mt-3 pt-3 flex items-center justify-between px-1"
-                  style={{ borderTop: '1px solid var(--rule)' }}
-                >
-                  <span className="text-[11px] font-print tracking-[0.14em] opacity-85">
-                    松风剑鸣声景
-                  </span>
-                  <button
-                    onClick={toggleAudio}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-print transition"
-                    style={{
-                      border: '1px solid var(--rule-strong)',
-                      color: audioOn ? 'var(--accent)' : 'var(--muted)'
-                    }}
-                  >
-                    {audioOn ? (
-                      <>
-                        <Volume2 className="w-3 h-3" />
-                        <span>已开启</span>
-                      </>
-                    ) : (
-                      <>
-                        <VolumeX className="w-3 h-3" />
-                        <span>静音</span>
-                      </>
-                    )}
-                  </button>
-                </div>
               </div>
               </div>
             </div>

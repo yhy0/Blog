@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react'
 import { ArrowUpRight, BrainCircuit, Send, Sparkles, X } from 'lucide-react'
 import type { BlogPost, SiteData } from '@/lib/notion'
-import { soundscape } from '@/lib/soundscape'
+import RollingNumber from './RollingNumber'
 
 interface AiOracleModalProps {
   open: boolean
@@ -171,7 +171,6 @@ export default function AiOracleModal({
   const ask = (text: string) => {
     const trimmed = text.trim()
     if (!trimmed) return
-    soundscape.playShutterClick(0.45)
     setInput(trimmed)
     setActiveCiteIdx(null)
     setAnswer(synthesizeAnswer(trimmed, siteData))
@@ -196,11 +195,9 @@ export default function AiOracleModal({
           type="button"
           onMouseEnter={() => {
             setActiveCiteIdx(idx)
-            soundscape.playTick(0.25)
           }}
           onMouseLeave={() => setActiveCiteIdx(null)}
           onClick={(e) => {
-            soundscape.playShutterClick(0.5)
             onClose()
             onOpenPost(target.slug || target.id, target.title, e)
           }}
@@ -239,7 +236,7 @@ export default function AiOracleModal({
                 AI 观澜 · 博客知识引擎
               </div>
               <div className="text-[11px] font-mono opacity-65">
-                LIVE NOTION INDEX · {siteData.totalCount} DOCS · /llms.txt READY
+                LIVE NOTION INDEX · <RollingNumber value={siteData.totalCount} duration={700} /> DOCS · /llms.txt READY
               </div>
             </div>
           </div>
@@ -268,7 +265,7 @@ export default function AiOracleModal({
                   <div key={cat.name} className="space-y-1">
                     <div className="flex justify-between text-xs">
                       <span className="font-print">{cat.name}</span>
-                      <span className="font-mono tabular-nums opacity-70">{cat.count}</span>
+                      <span className="font-mono tabular-nums opacity-70"><RollingNumber value={cat.count} duration={680} /></span>
                     </div>
                     <div
                       className="h-1.5 rounded-full overflow-hidden"
@@ -333,7 +330,6 @@ export default function AiOracleModal({
                       onMouseEnter={() => setActiveCiteIdx(idx)}
                       onMouseLeave={() => setActiveCiteIdx(null)}
                       onClick={(e) => {
-                        soundscape.playShutterClick(0.5)
                         onClose()
                         onOpenPost(post.slug || post.id, post.title, e)
                       }}

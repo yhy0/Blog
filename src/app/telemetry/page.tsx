@@ -4,7 +4,7 @@ import { getSiteData } from '@/lib/notion'
 import { getCreatorStats } from '@/lib/creatorStats'
 import { getTelemetrySnapshot } from '@/lib/telemetry'
 
-export const revalidate = 60
+export const dynamic = 'force-dynamic'
 
 export async function generateMetadata(): Promise<Metadata> {
   const siteData = await getSiteData()

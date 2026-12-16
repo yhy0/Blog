@@ -708,9 +708,12 @@ async function fetchCloudflareTelemetry(days: number, siteLink?: string): Promis
 const TELEMETRY_CACHE_TTL_MS = 60 * 1000
 let telemetryCache: { data: TelemetrySnapshot; expiresAt: number } | null = null
 
-export async function getTelemetrySnapshot(siteLink?: string): Promise<TelemetrySnapshot> {
+export async function getTelemetrySnapshot(
+  siteLink?: string,
+  options?: { bypassCache?: boolean }
+): Promise<TelemetrySnapshot> {
   const now = Date.now()
-  if (telemetryCache && telemetryCache.expiresAt > now) {
+  if (!options?.bypassCache && telemetryCache && telemetryCache.expiresAt > now && telemetryCache.data.ok) {
     return telemetryCache.data
   }
 
@@ -809,6 +812,8 @@ export async function getTelemetrySnapshot(siteLink?: string): Promise<Telemetry
     fetchedAt: new Date().toISOString()
   }
 
-  telemetryCache = { data: snapshot, expiresAt: now + TELEMETRY_CACHE_TTL_MS }
+  if (snapshot.ok) {
+    telemetryCache = { data: snapshot, expiresAt: now + TELEMETRY_CACHE_TTL_MS }
+  }
   return snapshot
 }

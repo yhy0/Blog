@@ -25,7 +25,7 @@
   --tag-active-bg: #b83b26;
   --tag-active-ink: #ffffff;
   --tag-shadow: 0 1px 2px rgba(26, 36, 34, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.92);
-  --grain-opacity: 0.032;
+  --grain-opacity: 0.052;
   --surface-l1: rgba(255, 255, 255, 0.72);
   --surface-l2: rgba(255, 255, 255, 0.92);
   --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.82) 0%, rgba(250, 248, 243, 0.58) 52%, rgba(255, 255, 255, 0.72) 100%);
@@ -56,7 +56,7 @@
   --tag-active-bg: #2563eb;
   --tag-active-ink: #ffffff;
   --tag-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  --grain-opacity: 0.02;
+  --grain-opacity: 0.036;
   --surface-l1: rgba(255, 255, 255, 0.76);
   --surface-l2: rgba(255, 255, 255, 0.94);
   --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.86) 0%, rgba(246, 247, 249, 0.6) 52%, rgba(255, 255, 255, 0.76) 100%);
@@ -83,7 +83,7 @@
   --tag-active-bg: #f09c52;
   --tag-active-ink: #14110e;
   --tag-shadow: 0 2px 6px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  --grain-opacity: 0.028;
+  --grain-opacity: 0.046;
   --surface-l1: rgba(24, 27, 35, 0.68);
   --surface-l2: rgba(34, 38, 49, 0.88);
   --glass-bg: linear-gradient(135deg, rgba(34, 38, 49, 0.7) 0%, rgba(18, 20, 27, 0.56) 52%, rgba(26, 29, 38, 0.62) 100%);
@@ -510,21 +510,21 @@ h1, h2, h3,
     stroke-dashoffset: 2200;
     opacity: 0;
   }
-  16% {
+  15% {
     opacity: 1;
   }
-  /* Hit-stop impact apex (~45ms freeze at full diagonal strike) */
-  36% {
+  /* Pronounced ~105ms Hit-stop impact apex at full diagonal strike */
+  34% {
     stroke-dasharray: 2200;
     stroke-dashoffset: 0;
     opacity: 1;
-    filter: brightness(1.32);
+    filter: brightness(1.65) drop-shadow(0 0 14px var(--accent));
   }
-  42% {
+  47% {
     stroke-dasharray: 2200;
     stroke-dashoffset: 0;
     opacity: 1;
-    filter: brightness(1.45);
+    filter: brightness(1.9) drop-shadow(0 0 22px var(--accent));
   }
   100% {
     stroke-dasharray: 2200;
@@ -535,11 +535,11 @@ h1, h2, h3,
 }
 
 .realm-slash-stroke {
-  animation: realmSlashDraw 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: realmSlashDraw 0.86s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .realm-slash-stroke-trail {
-  animation: realmSlashDraw 0.88s cubic-bezier(0.16, 1, 0.3, 1) 0.045s both;
+  animation: realmSlashDraw 0.94s cubic-bezier(0.16, 1, 0.3, 1) 0.05s both;
 }
 
 @keyframes realmVeilSweep {
@@ -547,14 +547,14 @@ h1, h2, h3,
     opacity: 0;
     transform: translate3d(-42%, 18%, 0) scale(1.12);
   }
-  34% {
-    opacity: 0.96;
-    transform: translate3d(-2%, 1%, 0) scale(1.14);
+  33% {
+    opacity: 0.98;
+    transform: translate3d(-1%, 0.5%, 0) scale(1.15);
   }
-  /* Synchronized hit-stop pause */
-  41% {
+  /* Synchronized ~105ms hit-stop pause */
+  47% {
     opacity: 1;
-    transform: translate3d(0%, 0%, 0) scale(1.14);
+    transform: translate3d(0%, 0%, 0) scale(1.15);
   }
   100% {
     opacity: 0;
@@ -650,30 +650,42 @@ html[data-route-transition]::view-transition-new(root) {
   0% {
     clip-path: polygon(0% 100%, 0% 100%, 0% 100%, 0% 100%);
   }
-  /* Freeze ~45ms right on the diagonal sword cut before releasing */
-  36% {
-    clip-path: polygon(0% 100%, 0% 0%, 60% 0%, 96% 100%);
+  /* Pronounced ~105ms freeze right on the diagonal sword cut before releasing */
+  34% {
+    clip-path: polygon(0% 100%, 0% 0%, 58% 0%, 95% 100%);
   }
-  43% {
-    clip-path: polygon(0% 100%, 0% 0%, 60% 0%, 96% 100%);
+  47% {
+    clip-path: polygon(0% 100%, 0% 0%, 58% 0%, 95% 100%);
   }
   100% {
     clip-path: polygon(0% 100%, 0% 0%, 100% 0%, 100% 100%);
   }
 }
 
-/* Reeded Glass (长虹玻璃) — vertical fluted optical refraction strip */
+/* Subtle Architectural Frosted Glass Veil (only for photo cover backdrops) */
 .reeded-glass {
-  background-image: repeating-linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.11) 0px,
-    rgba(255, 255, 255, 0.02) 2px,
-    rgba(0, 0, 0, 0.14) 5px,
-    rgba(255, 255, 255, 0.06) 8px,
-    transparent 10px
+  background: linear-gradient(
+    180deg,
+    rgba(12, 14, 20, 0.08) 0%,
+    rgba(12, 14, 20, 0.42) 100%
   );
-  backdrop-filter: blur(8px) saturate(135%);
-  -webkit-backdrop-filter: blur(8px) saturate(135%);
+  backdrop-filter: blur(10px) saturate(145%);
+  -webkit-backdrop-filter: blur(10px) saturate(145%);
+}
+
+.reeded-glass-strong {
+  background-image:
+    linear-gradient(180deg, rgba(10, 12, 18, 0.14) 0%, rgba(10, 12, 18, 0.56) 100%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.055) 0px,
+      rgba(255, 255, 255, 0.01) 1.5px,
+      transparent 1.5px,
+      transparent 14px
+    );
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(14px) saturate(160%) brightness(0.95);
+  -webkit-backdrop-filter: blur(14px) saturate(160%) brightness(0.95);
 }
 
 /* Underdamped Spring Modal & 40ms Stagger Choreography */

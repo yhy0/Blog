@@ -12,7 +12,6 @@ import {
 } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import OpticalLensLoader, { type TransitionDirection } from './OpticalLensLoader'
-import { soundscape } from '@/lib/soundscape'
 
 export interface NavigateOptions {
   title?: string
@@ -137,11 +136,7 @@ export default function RouteTransitionProvider({ children }: { children: ReactN
       const direction: TransitionDirection =
         opts?.direction || (href === '/' || href.startsWith('/?') ? 'pull-out' : 'push-in')
 
-      if (direction === 'push-in') {
-        soundscape.playSwordDraw(0.42)
-      } else {
-        soundscape.playChime(0.22)
-      }
+
 
       setState({
         active: true,

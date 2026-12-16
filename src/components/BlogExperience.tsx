@@ -18,6 +18,8 @@ import VernierRail from './VernierRail'
 import TelemetryDivider from './TelemetryDivider'
 import CreatorHub from './CreatorHub'
 import RadarTicker from './RadarTicker'
+import KnowledgeConstellation from './KnowledgeConstellation'
+import LeadArtSculpture from './LeadArtSculpture'
 import ScrambleText from './ScrambleText'
 import Magnetic from './Magnetic'
 import RollingNumber from './RollingNumber'
@@ -25,7 +27,6 @@ import SwordSlogan from './SwordSlogan'
 import AiOracleModal from './AiOracleModal'
 import SiteHeader, { type NavSection } from './SiteHeader'
 import { useRouteTransition } from './RouteTransitionProvider'
-import { soundscape } from '@/lib/soundscape'
 import type { BlogPost, NavPage, RadarSignal, SiteData } from '@/lib/notion'
 import type { CreatorStats } from '@/lib/creatorStats'
 import type { TelemetryDailyPoint } from '@/lib/telemetry'
@@ -154,7 +155,6 @@ export default function BlogExperience({
   const selectMood = (next: WorldMood) => {
     setMood(next)
     window.localStorage.setItem('fireline-world-mood', next)
-    soundscape.playChime(0.35)
   }
 
 
@@ -568,6 +568,21 @@ export default function BlogExperience({
               dailyTrend={dailyTrend}
             />
             <RadarTicker signals={radarSignals} mood={mood} />
+            <KnowledgeConstellation
+              siteData={siteData}
+              mood={mood}
+              selectedCategory={selectedCategory}
+              onSelectCategory={(cat) => {
+                setSelectedCategory(cat)
+                jumpToArchiveView('posts')
+              }}
+              onSelectTag={(tag) => {
+                setSelectedTag(tag)
+                jumpToArchiveView('tags')
+              }}
+              onOpenPost={openArticleWithLensDive}
+              onOpenAi={() => setAiOpen(true)}
+            />
           </>
         )}
 
@@ -631,23 +646,191 @@ export default function BlogExperience({
 
               <div
                 ref={listContainerRef}
-                className="space-y-4 [perspective:1200px]"
+                className="grid grid-cols-1 md:grid-cols-2 gap-5 [perspective:1200px]"
                 onMouseLeave={() => setHoveredId(null)}
               >
                 {displayedPosts.length === 0 ? (
                   <div
-                    className="mac-glass rounded-3xl py-20 text-center text-sm"
+                    className="md:col-span-2 mac-glass rounded-3xl py-20 text-center text-sm"
                     style={{ color: 'var(--muted)' }}
                   >
                     暂无匹配的文章。
                   </div>
                 ) : (
                   displayedPosts.map((post, idx) => {
-                    const revealed = revealedIds.has(post.id) || idx < 3
+                    const revealed = revealedIds.has(post.id) || idx < 4
                     const isHovered = hoveredId === post.id
                     const isDimmed = hoveredId !== null && !isHovered
-
+                    const isLeadFeature = idx === 0 && selectedCategory === '全部' && !searchQuery.trim()
                     const serialCode = `#${String(idx + 1).padStart(3, '0')}/${String(filteredPosts.length).padStart(3, '0')}`
+
+                    if (isLeadFeature) {
+                      return (
+                        <article
+                          key={post.id}
+                          data-post-id={post.id}
+                          data-cursor="read"
+                          data-cursor-label={post.externalUrl ? '原文 · WECHAT' : '首卷 · READ'}
+                          onMouseEnter={() => {
+                            setHoveredId(post.id)
+                            if (!post.externalUrl) {
+                              router.prefetch(`/post/${encodeURIComponent(post.slug || post.id)}`)
+                            }
+                          }}
+                          onMouseMove={handleCardMove}
+                          onMouseLeave={handleCardLeave}
+                          onClick={() => openArticleWithLensDive(post)}
+                          className="md:col-span-2 mac-glass kinetic-card blade-card group cursor-pointer rounded-[30px] overflow-hidden min-h-[340px] sm:min-h-[380px] flex flex-col justify-between will-change-transform"
+                          data-revealed={revealed}
+                          data-focused={isHovered}
+                          data-dimmed={isDimmed}
+                        >
+                          <span className="blade-edge-sweep" aria-hidden="true" />
+                          <span className="blade-corner blade-corner-tl" aria-hidden="true" />
+                          <span className="blade-corner blade-corner-br" aria-hidden="true" />
+
+                          {post.cover ? (
+                            <>
+                              <img
+                                src={post.cover}
+                                alt={post.title}
+                                className="absolute inset-0 w-full h-full object-cover scale-[1.02] group-hover:scale-105 transition-transform duration-700 ease-out brightness-[0.82]"
+                              />
+                              <div
+                                className="absolute inset-0"
+                                style={{
+                                  background:
+                                    'linear-gradient(180deg, rgba(10,12,16,0.28) 0%, rgba(10,12,16,0.16) 44%, rgba(10,12,16,0.52) 100%)'
+                                }}
+                              />
+                              {/* Prominent Reeded Glass (长虹玻璃) architectural lower showcase veil */}
+                              <div
+                                aria-hidden="true"
+                                className="reeded-glass-strong absolute inset-x-0 bottom-0 h-[58%] pointer-events-none"
+                              />
+                            </>
+                          ) : (
+                            <LeadArtSculpture mood={mood} />
+                          )}
+
+                          {/* Top Editorial Strip */}
+                          <div className="relative z-10 p-6 sm:p-8 flex items-center justify-between gap-3">
+                            <div
+                              className={
+                                post.cover
+                                  ? 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-mono backdrop-blur-md bg-black/35 text-white/95 border border-white/20'
+                                  : 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-mono backdrop-blur-md'
+                              }
+                              style={
+                                post.cover
+                                  ? undefined
+                                  : {
+                                      backgroundColor: 'var(--surface-l1)',
+                                      border: '1px solid var(--rule-strong)',
+                                      color: 'var(--ink)'
+                                    }
+                              }
+                            >
+                              <span
+                                className="w-1.5 h-1.5 rounded-full"
+                                style={{ backgroundColor: 'var(--accent)' }}
+                              />
+                              <span>FEATURED · 首卷精选</span>
+                              <span className="opacity-50">·</span>
+                              <span>{serialCode}</span>
+                            </div>
+                            <span
+                              className={
+                                post.cover
+                                  ? 'px-3 py-1 rounded-full text-[11px] font-print tracking-[0.14em] backdrop-blur-md bg-black/35 text-white/95 border border-white/20'
+                                  : 'px-3 py-1 rounded-full text-[11px] font-print tracking-[0.14em] backdrop-blur-md'
+                              }
+                              style={
+                                post.cover
+                                  ? undefined
+                                  : {
+                                      backgroundColor: 'var(--surface-l1)',
+                                      border: '1px solid var(--rule-strong)',
+                                      color: 'var(--muted)'
+                                    }
+                              }
+                            >
+                              {post.category} · {post.date}
+                              {post.wechatReads ? (
+                                <span className="font-mono ml-1.5">
+                                  ·{' '}
+                                  <RollingNumber
+                                    value={
+                                      post.wechatReads >= 1000
+                                        ? `${(post.wechatReads / 1000).toFixed(1)}k`
+                                        : post.wechatReads
+                                    }
+                                    duration={700}
+                                  />{' '}
+                                  阅读
+                                </span>
+                              ) : null}
+                            </span>
+                          </div>
+
+                          {/* Bottom Reeded-Glass Editorial Content */}
+                          <div className="relative z-10 p-6 sm:p-8 md:p-10 flex flex-col md:flex-row md:items-end justify-between gap-6">
+                            <div className="max-w-3xl">
+                              <h2
+                                className="font-print font-black text-2xl sm:text-3xl md:text-4xl leading-[1.28] tracking-[0.03em] group-hover:text-[var(--accent)] transition-colors duration-300"
+                                style={{ color: post.cover ? '#ffffff' : 'var(--ink-strong)' }}
+                              >
+                                {post.title}
+                              </h2>
+                              {post.summary && (
+                                <p
+                                  className="mt-3 text-sm sm:text-base leading-relaxed line-clamp-2 font-hand"
+                                  style={{ color: post.cover ? 'rgba(255,255,255,0.86)' : 'var(--muted)' }}
+                                >
+                                  {post.summary}
+                                </p>
+                              )}
+                              {post.tags.length > 0 && (
+                                <div className="mt-4 flex flex-wrap gap-2">
+                                  {post.tags.slice(0, 5).map((tag) => (
+                                    <button
+                                      key={tag}
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        setSelectedTag(tag)
+                                        jumpToArchiveView('tags')
+                                      }}
+                                      className={
+                                        post.cover
+                                          ? 'font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-black/40 backdrop-blur-md border border-white/25 text-white/95 hover:border-[var(--accent)] transition'
+                                          : 'tag-chip tag-chip-interactive text-[11.5px] px-2.5 py-0.5 rounded-full'
+                                      }
+                                    >
+                                      <span style={{ color: 'var(--accent)' }}>#</span>
+                                      {tag}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            <Magnetic strength={0.25} maxOffset={6} className="shrink-0">
+                              <div
+                                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-print font-semibold tracking-wider transition-all duration-300 group-hover:scale-105"
+                                style={{
+                                  backgroundColor: post.cover ? '#ffffff' : 'var(--ink)',
+                                  color: post.cover ? '#0d1016' : 'var(--paper)'
+                                }}
+                              >
+                                <span>展卷精读</span>
+                                <ArrowUpRight className="w-4 h-4" />
+                              </div>
+                            </Magnetic>
+                          </div>
+                        </article>
+                      )
+                    }
 
                     return (
                       <article
@@ -664,37 +847,66 @@ export default function BlogExperience({
                         onMouseMove={handleCardMove}
                         onMouseLeave={handleCardLeave}
                         onClick={() => openArticleWithLensDive(post)}
-                        className="mac-glass kinetic-card blade-card group cursor-pointer rounded-[24px] p-5 sm:p-7 will-change-transform"
+                        className="mac-glass kinetic-card blade-card group cursor-pointer rounded-[26px] overflow-hidden flex flex-col justify-between will-change-transform"
                         data-revealed={revealed}
                         data-focused={isHovered}
                         data-dimmed={isDimmed}
                         style={{
-                          transitionDelay: revealed ? '0ms' : `${Math.min(idx % 5, 4) * 55}ms`
+                          transitionDelay: revealed ? '0ms' : `${Math.min(idx % 6, 5) * 48}ms`
                         }}
                       >
-                        {/* Razor-fine Sword-Edge Top Glint & Optical Corner Reticle (visible on hover) */}
                         <span className="blade-edge-sweep" aria-hidden="true" />
                         <span className="blade-corner blade-corner-tl" aria-hidden="true" />
                         <span className="blade-corner blade-corner-br" aria-hidden="true" />
 
-                        <div className="relative z-10 grid grid-cols-1 md:grid-cols-[1fr_auto] gap-5 items-center">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-3 text-xs mb-2.5">
-                              <span
-                                className="text-[10px] font-mono tabular-nums tracking-[0.12em] opacity-55 group-hover:opacity-95 transition-opacity"
-                                style={{ color: 'var(--muted)' }}
-                              >
-                                <ScrambleText text={serialCode} scrambleOnHover={true} duration={240} />
-                              </span>
-                              <span className="opacity-25">·</span>
-                              <span
-                                className="font-print font-semibold tracking-[0.14em]"
-                                style={{ color: 'var(--accent)' }}
-                              >
-                                {post.category}
-                              </span>
-                              <span className="opacity-30">·</span>
-                              <time className="font-mono tabular-nums" style={{ color: 'var(--muted)' }}>
+                        {/* Editorial Cover with Reeded Glass Caption Strip (or Oversized Index Numerals) */}
+                        {post.cover ? (
+                          <div className="relative h-44 sm:h-48 w-full overflow-hidden">
+                            <img
+                              src={post.cover}
+                              alt={post.title}
+                              loading="lazy"
+                              className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-108"
+                            />
+                            <div className="reeded-glass-strong absolute inset-x-0 bottom-0 px-5 py-2 flex items-center justify-between text-[11px] font-mono text-white/95">
+                              <span>{serialCode}</span>
+                              <span className="font-print tracking-[0.12em]">{post.category}</span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            className="relative px-6 pt-5 pb-1 flex items-center justify-between"
+                          >
+                            <span
+                              className="text-[10px] font-mono tabular-nums tracking-[0.14em] opacity-60"
+                              style={{ color: 'var(--muted)' }}
+                            >
+                              <ScrambleText text={serialCode} scrambleOnHover={true} duration={240} />
+                            </span>
+                            <span
+                              className="font-print font-black text-3xl leading-none opacity-[0.09] select-none pointer-events-none"
+                              style={{ color: 'var(--ink-strong)' }}
+                            >
+                              {String(idx + 1).padStart(2, '0')}
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="relative z-10 p-5 sm:p-6 flex-1 flex flex-col justify-between">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2 text-xs mb-2.5">
+                              {!post.cover && (
+                                <>
+                                  <span
+                                    className="font-print font-semibold tracking-[0.14em]"
+                                    style={{ color: 'var(--accent)' }}
+                                  >
+                                    {post.category}
+                                  </span>
+                                  <span className="opacity-30">·</span>
+                                </>
+                              )}
+                              <time className="font-mono tabular-nums text-[11px]" style={{ color: 'var(--muted)' }}>
                                 {post.date}
                               </time>
                               {(post.wechatReads || post.originPlatform || post.externalUrl) && (
@@ -718,8 +930,7 @@ export default function BlogExperience({
                                         <RollingNumber
                                           value={post.wechatReads >= 1000 ? `${(post.wechatReads / 1000).toFixed(1)}k` : post.wechatReads}
                                           duration={700}
-                                        />{' '}
-                                        阅读
+                                        />
                                       </>
                                     ) : null}
                                     {post.externalUrl && <ArrowUpRight className="w-3 h-3" />}
@@ -729,7 +940,7 @@ export default function BlogExperience({
                             </div>
 
                             <h2
-                              className="font-print font-bold text-xl sm:text-2xl leading-snug tracking-[0.02em] group-hover:text-[var(--accent)] transition-colors duration-300"
+                              className="font-print font-bold text-lg sm:text-xl leading-snug tracking-[0.02em] group-hover:text-[var(--accent)] transition-colors duration-300 line-clamp-2"
                               style={{ color: 'var(--ink-strong)' }}
                             >
                               {post.title}
@@ -743,47 +954,35 @@ export default function BlogExperience({
                                 {post.summary}
                               </p>
                             )}
-
-                            {post.tags.length > 0 && (
-                              <div className="mt-4 flex flex-wrap gap-2">
-                                {post.tags.slice(0, 5).map((tag) => (
-                                  <button
-                                    key={tag}
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      setSelectedTag(tag)
-                                      jumpToArchiveView('tags')
-                                    }}
-                                    className="tag-chip tag-chip-interactive text-[11.5px] px-2.5 py-0.5 rounded-full"
-                                  >
-                                    <span className="tag-hash">#</span>
-                                    <span>{tag}</span>
-                                  </button>
-                                ))}
-                              </div>
-                            )}
                           </div>
 
-                          <div className="flex items-center gap-4 shrink-0">
-                            {post.cover && (
-                              <div className="w-full md:w-44 h-28 rounded-2xl overflow-hidden shrink-0">
-                                <img
-                                  src={post.cover}
-                                  alt={post.title}
-                                  loading="lazy"
-                                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-110"
-                                />
-                              </div>
-                            )}
-                            <Magnetic strength={0.28} maxOffset={6} className="hidden md:block">
-                              <div
-                                className="w-9 h-9 rounded-full flex items-center justify-center transition-all duration-300 group-hover:scale-110"
-                                style={{ border: '1px solid var(--rule-strong)' }}
-                              >
-                                <ArrowUpRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--accent)]" />
-                              </div>
-                            </Magnetic>
+                          <div
+                            className="mt-5 pt-3.5 flex items-center justify-between gap-3"
+                            style={{ borderTop: '1px solid var(--rule)' }}
+                          >
+                            <div className="flex flex-wrap gap-1.5 min-w-0">
+                              {post.tags.slice(0, 3).map((tag) => (
+                                <button
+                                  key={tag}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setSelectedTag(tag)
+                                    jumpToArchiveView('tags')
+                                  }}
+                                  className="tag-chip tag-chip-interactive text-[11px] px-2 py-0.5 rounded-full"
+                                >
+                                  <span className="tag-hash">#</span>
+                                  <span>{tag}</span>
+                                </button>
+                              ))}
+                            </div>
+                            <div
+                              className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-all duration-300 group-hover:scale-110 group-hover:border-[var(--accent)]"
+                              style={{ border: '1px solid var(--rule-strong)' }}
+                            >
+                              <ArrowUpRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--accent)]" />
+                            </div>
                           </div>
                         </div>
                       </article>

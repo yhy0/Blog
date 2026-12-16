@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { soundscape } from '@/lib/soundscape'
 import type { WorldMood } from './CinemaWorld'
 
 interface SwordSloganProps {
@@ -65,7 +64,6 @@ export default function SwordSlogan({ mood, align }: SwordSloganProps) {
   }, [mood, replayNonce])
 
   const handleReplay = () => {
-    soundscape.playSwordDraw(0.45)
     setReplayNonce((n) => n + 1)
   }
 

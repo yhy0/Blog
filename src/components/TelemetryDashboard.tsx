@@ -25,7 +25,6 @@ import AiOracleModal from './AiOracleModal'
 import ScrambleText from './ScrambleText'
 import RollingNumber from './RollingNumber'
 import { useRouteTransition } from './RouteTransitionProvider'
-import { soundscape } from '@/lib/soundscape'
 import type { NavPage, SiteData } from '@/lib/notion'
 import type { CreatorStats } from '@/lib/creatorStats'
 import type { TelemetryRegionItem, TelemetrySnapshot } from '@/lib/telemetry'
@@ -193,11 +192,15 @@ export default function TelemetryDashboard({
     }
   }, [])
 
-  const refreshTelemetry = async () => {
-    if (refreshing) return
+  const refreshingRef = useRef(false)
+
+  const refreshTelemetry = async (force = false) => {
+    if (refreshingRef.current) return
+    refreshingRef.current = true
     setRefreshing(true)
     try {
-      const res = await fetch('/api/telemetry', { cache: 'no-store' })
+      const url = force ? '/api/telemetry?refresh=1' : '/api/telemetry'
+      const res = await fetch(url, { cache: 'no-store' })
       if (res.ok) {
         const json = (await res.json()) as TelemetrySnapshot
         if (json?.fetchedAt) setTelemetry(json)
@@ -205,14 +208,16 @@ export default function TelemetryDashboard({
     } catch {
       // ignore transient network errors
     } finally {
+      refreshingRef.current = false
       setRefreshing(false)
     }
   }
 
-  // Auto-refresh realtime telemetry every 60s
+  // Auto-load live telemetry immediately on mount + poll every 60s
   useEffect(() => {
+    refreshTelemetry(!initialTelemetry.ok)
     const timer = window.setInterval(() => {
-      refreshTelemetry()
+      refreshTelemetry(false)
     }, 60_000)
     return () => window.clearInterval(timer)
   }, [])
@@ -232,7 +237,6 @@ export default function TelemetryDashboard({
   const selectMood = (next: WorldMood) => {
     setMood(next)
     window.localStorage.setItem('fireline-world-mood', next)
-    soundscape.playChime(0.35)
   }
 
   const handleBackHome = () => {
@@ -377,7 +381,9 @@ export default function TelemetryDashboard({
         ? 'GOOGLE ANALYTICS 4 · LIVE'
         : telemetry.sources.cloudflare
           ? 'CLOUDFLARE EDGE · LIVE'
-          : 'AWAITING TELEMETRY DATA'
+          : refreshing
+            ? 'LOADING TELEMETRY...'
+            : 'AWAITING TELEMETRY DATA'
 
   return (
     <div
@@ -444,7 +450,7 @@ export default function TelemetryDashboard({
 
             <button
               type="button"
-              onClick={refreshTelemetry}
+              onClick={() => refreshTelemetry(true)}
               disabled={refreshing}
               data-cursor="action"
               title="立即刷新遥测数据"
@@ -693,8 +699,10 @@ export default function TelemetryDashboard({
                       color: 'var(--muted)'
                     }}
                   >
-                    <Activity className="w-5 h-5 mb-2 opacity-60" style={{ color: 'var(--accent)' }} />
-                    暂无趋势曲线数据（部署至 Vercel 并配置 GA4 / Cloudflare 凭据后自动绘制）
+                    <Activity className={`w-5 h-5 mb-2 opacity-60 ${refreshing ? 'animate-pulse' : ''}`} style={{ color: 'var(--accent)' }} />
+                    {refreshing
+                      ? '正在自动拉取全网遥测数据...'
+                      : '暂无趋势曲线数据（部署至 Vercel 并配置 GA4 / Cloudflare 凭据后自动绘制）'}
                   </div>
                 )}
               </div>

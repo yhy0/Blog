@@ -31,7 +31,6 @@ import ScrambleText from './ScrambleText'
 import Magnetic from './Magnetic'
 import RollingNumber from './RollingNumber'
 import { useRouteTransition } from './RouteTransitionProvider'
-import { soundscape } from '@/lib/soundscape'
 import type { NavPage, RadarCategory, RadarSignal, SiteData } from '@/lib/notion'
 
 interface RadarFeedProps {
@@ -274,7 +273,6 @@ export default function RadarFeed({
   const selectMood = (next: WorldMood) => {
     setMood(next)
     window.localStorage.setItem('fireline-world-mood', next)
-    soundscape.playChime(0.35)
   }
 
   const handleBackHome = () => {
