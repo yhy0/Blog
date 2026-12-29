@@ -5,14 +5,31 @@ import { getCreatorStats } from '@/lib/creatorStats'
 
 export const revalidate = 60
 
+const WORKS_TITLE = '开源作品陈列柜 · 剑仙'
+const WORKS_DESCRIPTION =
+  '收录公开维护的开源安全工具、工程实践与实验性项目，支持 Notion 编排与 GitHub 实时星标同步。'
+
 export const metadata: Metadata = {
-  title: '开源作品陈列柜 · 剑仙',
-  description: '收录公开维护的开源安全工具、工程实践与实验性项目，支持 Notion 编排与 GitHub 实时星标同步。',
+  title: WORKS_TITLE,
+  description: WORKS_DESCRIPTION,
   alternates: {
     canonical: '/works',
     types: {
       'text/markdown': '/works.md'
     }
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'zh_CN',
+    url: '/works',
+    siteName: '剑仙 · fireline.fun',
+    title: WORKS_TITLE,
+    description: WORKS_DESCRIPTION
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: WORKS_TITLE,
+    description: WORKS_DESCRIPTION
   }
 }
 

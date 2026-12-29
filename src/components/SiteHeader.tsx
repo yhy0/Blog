@@ -11,6 +11,10 @@ import type { NavPage, SiteConfig } from '@/lib/notion'
 
 export type NavSection = 'posts' | 'archive' | 'tags'
 
+function isModifiedClick(e: MouseEvent): boolean {
+  return e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0
+}
+
 export interface MoodMeta {
   id: WorldMood
   label: string
@@ -182,8 +186,11 @@ export default function SiteHeader({
           >
             {/* Left Zone: Brand Emblem + Identity */}
             <Magnetic strength={0.18} maxOffset={5} className="z-10 shrink-0">
-              <button
-                onClick={() => {
+              <a
+                href="/"
+                onClick={(e) => {
+                  if (isModifiedClick(e)) return
+                  e.preventDefault()
                   setAmbientOpen(false)
                   onLogoClick()
                 }}
@@ -194,7 +201,7 @@ export default function SiteHeader({
                 <span className="font-print font-black text-[15px] tracking-[0.26em]">
                   剑仙
                 </span>
-              </button>
+              </a>
             </Magnetic>
 
             {/* Center Zone: Primary Blog Navigation */}
@@ -232,9 +239,12 @@ export default function SiteHeader({
               >
                 标签
               </button>
-              <button
+              <a
+                href="/works"
                 onMouseEnter={() => router.prefetch('/works')}
-                onClick={() => {
+                onClick={(e) => {
+                  if (isModifiedClick(e)) return
+                  e.preventDefault()
                   setAmbientOpen(false)
                   if (onOpenWorks) onOpenWorks()
                   else router.push('/works')
@@ -243,10 +253,13 @@ export default function SiteHeader({
                 className="nav-tab text-xs py-1 whitespace-nowrap"
               >
                 作品
-              </button>
-              <button
+              </a>
+              <a
+                href="/radar"
                 onMouseEnter={() => router.prefetch('/radar')}
-                onClick={() => {
+                onClick={(e) => {
+                  if (isModifiedClick(e)) return
+                  e.preventDefault()
                   setAmbientOpen(false)
                   if (onOpenRadar) onOpenRadar()
                   else router.push('/radar')
@@ -263,7 +276,7 @@ export default function SiteHeader({
                   aria-hidden="true"
                 />
                 <span>信息流</span>
-              </button>
+              </a>
               {customNavPages.map((pg) => {
                 if (pg.externalUrl) {
                   return (
@@ -285,13 +298,22 @@ export default function SiteHeader({
                 const isCurrentPage =
                   !!normalizedActiveSlug &&
                   (normalizedActiveSlug === pgSlug || normalizedActiveSlug === pg.id.toLowerCase())
+                const navHref =
+                  pgSlug === 'works' || pgSlug === 'projects' || pgSlug === 'portfolio'
+                    ? '/works'
+                    : pgSlug === 'radar' || pgSlug === 'intel' || pgSlug === 'signal' || pgSlug === 'signals'
+                      ? '/radar'
+                      : `/post/${encodeURIComponent(pg.slug || pg.id)}`
                 return (
-                  <button
+                  <a
                     key={pg.id}
+                    href={navHref}
                     onMouseEnter={() => {
-                      router.prefetch(`/post/${encodeURIComponent(pg.slug || pg.id)}`)
+                      router.prefetch(navHref)
                     }}
-                    onClick={() => {
+                    onClick={(e) => {
+                      if (isModifiedClick(e)) return
+                      e.preventDefault()
                       setAmbientOpen(false)
                       onOpenNavPage(pg)
                     }}
@@ -299,7 +321,7 @@ export default function SiteHeader({
                     className="nav-tab text-xs py-1 whitespace-nowrap hidden md:inline-block"
                   >
                     {pg.title}
-                  </button>
+                  </a>
                 )
               })}
             </nav>

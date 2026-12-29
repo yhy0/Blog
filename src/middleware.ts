@@ -1,11 +1,19 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
+const SEARCH_ENGINE_BOT_UA_RE =
+  /(Googlebot|Google-InspectionTool|Bingbot|Baiduspider|YandexBot|DuckDuckBot|Slurp|Sogou|360Spider|Bytespider|Applebot(?!-Extended))/i
+
 const AI_AGENT_UA_RE =
   /(ClaudeBot|Claude-Web|Anthropic-AI|ChatGPT-User|OAI-SearchBot|GPTBot|PerplexityBot|Perplexity-User|Firecrawl|Jina|Diffbot|curl\/|HTTPie|python-requests|Scrapy)/i
 
 function prefersMarkdown(req: NextRequest): boolean {
   const accept = (req.headers.get('accept') || '').toLowerCase()
   const ua = req.headers.get('user-agent') || ''
+
+  // Search engine crawlers must always receive HTML, never Markdown
+  if (SEARCH_ENGINE_BOT_UA_RE.test(ua)) {
+    return false
+  }
 
   // 1) Explicit Markdown content negotiation (Cloudflare Markdown for Agents / Claude / Cursor / etc.)
   if (accept.includes('text/markdown') || accept.includes('text/x-markdown')) {

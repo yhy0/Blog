@@ -156,50 +156,55 @@ export default function SwordSlogan({ mood, align }: SwordSloganProps) {
 
   return (
     <div className={`flex flex-col ${alignClass}`}>
-      <h1
-        className="font-calligraphy font-normal text-[46px] sm:text-[62px] md:text-[74px] leading-[1.16] tracking-[0.06em] select-none relative"
-        style={{ color: 'var(--ink-strong)' }}
-        aria-label="修道之初，谁不想当剑仙"
-      >
-        <span className="block">{renderLine(LINE_1, 0)}</span>
-        <span className="inline-flex items-center gap-3 mt-1">
-          {renderLine(LINE_2, LINE_1.length)}
+      <div className="inline-flex items-end gap-3 relative">
+        <h1
+          className="font-calligraphy font-normal text-[46px] sm:text-[62px] md:text-[74px] leading-[1.16] tracking-[0.06em] select-none relative"
+          style={{ color: 'var(--ink-strong)' }}
+        >
+          <span className="sr-only">修道之初，谁不想当剑仙</span>
+          <span className="block" aria-hidden="true">
+            {renderLine(LINE_1, 0)}
+          </span>
+          <span className="block mt-1" aria-hidden="true">
+            {renderLine(LINE_2, LINE_1.length)}
+          </span>
 
-          {/* Traditional Two-Character Vertical Vermilion Seal (朱砂双字竖印：剑仙) — click to replay */}
-          <button
-            type="button"
-            onClick={handleReplay}
-            title="点击重书一遍剑意题字"
-            aria-label="剑仙朱砂印章，点击重书题字"
-            className="pointer-events-auto relative inline-flex flex-col items-center justify-center w-6 sm:w-7 py-1.5 rounded-[3px] font-print font-black text-[11px] sm:text-[12px] leading-[1.08] tracking-normal transition-all duration-500 hover:scale-110 active:scale-95 shrink-0 select-none"
-            style={{
-              border: `1.5px solid ${mood === 'dusk' ? 'rgba(240, 156, 82, 0.85)' : 'rgba(184, 59, 38, 0.88)'}`,
-              color: mood === 'dusk' ? '#f4b072' : '#b83b26',
-              backgroundColor:
-                mood === 'dusk' ? 'rgba(240, 156, 82, 0.11)' : 'rgba(184, 59, 38, 0.05)',
-              boxShadow:
-                mood === 'dusk'
-                  ? 'inset 0 0 0 1px rgba(240, 156, 82, 0.25), 0 0 14px rgba(240, 156, 82, 0.16)'
-                  : 'inset 0 0 0 1px rgba(184, 59, 38, 0.18)',
-              opacity: sealVisible ? 0.94 : 0,
-              transform: sealVisible ? 'scale(1) rotate(-2.5deg)' : 'scale(1.42) rotate(-9deg)'
-            }}
-          >
-            <span>剑</span>
-            <span>仙</span>
-          </button>
-        </span>
+          {/* Finishing Sword-Tip Hairline Glint */}
+          {glintActive && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-0 right-0 bottom-2 h-[1px] sword-finish-glint"
+              style={{
+                background: `linear-gradient(90deg, transparent 0%, ${tipGlowColor} 45%, #ffffff 55%, transparent 100%)`
+              }}
+            />
+          )}
+        </h1>
 
-        {/* Finishing Sword-Tip Hairline Glint */}
-        {glintActive && (
-          <span
-            className="pointer-events-none absolute left-0 right-0 bottom-2 h-[1px] sword-finish-glint"
-            style={{
-              background: `linear-gradient(90deg, transparent 0%, ${tipGlowColor} 45%, #ffffff 55%, transparent 100%)`
-            }}
-          />
-        )}
-      </h1>
+        {/* Traditional Two-Character Vertical Vermilion Seal (朱砂双字竖印：剑仙) — outside H1 for clean SEO semantics */}
+        <button
+          type="button"
+          onClick={handleReplay}
+          title="点击重书一遍剑意题字"
+          aria-label="剑仙朱砂印章，点击重书题字"
+          className="pointer-events-auto relative inline-flex flex-col items-center justify-center w-6 sm:w-7 py-1.5 mb-2 sm:mb-3 rounded-[3px] font-print font-black text-[11px] sm:text-[12px] leading-[1.08] tracking-normal transition-all duration-500 hover:scale-110 active:scale-95 shrink-0 select-none"
+          style={{
+            border: `1.5px solid ${mood === 'dusk' ? 'rgba(240, 156, 82, 0.85)' : 'rgba(184, 59, 38, 0.88)'}`,
+            color: mood === 'dusk' ? '#f4b072' : '#b83b26',
+            backgroundColor:
+              mood === 'dusk' ? 'rgba(240, 156, 82, 0.11)' : 'rgba(184, 59, 38, 0.05)',
+            boxShadow:
+              mood === 'dusk'
+                ? 'inset 0 0 0 1px rgba(240, 156, 82, 0.25), 0 0 14px rgba(240, 156, 82, 0.16)'
+                : 'inset 0 0 0 1px rgba(184, 59, 38, 0.18)',
+            opacity: sealVisible ? 0.94 : 0,
+            transform: sealVisible ? 'scale(1) rotate(-2.5deg)' : 'scale(1.42) rotate(-9deg)'
+          }}
+        >
+          <span>剑</span>
+          <span>仙</span>
+        </button>
+      </div>
     </div>
   )
 }

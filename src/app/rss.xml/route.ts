@@ -1,4 +1,5 @@
 import { getSiteData } from '@/lib/notion'
+import { getSiteBaseUrl } from '@/lib/notionMarkdown'
 
 export const revalidate = 300
 
@@ -13,12 +14,12 @@ function escapeXml(str: string): string {
 
 export async function GET() {
   const siteData = await getSiteData()
-  const siteUrl = (siteData.config.link || process.env.NEXT_PUBLIC_LINK || process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')
+  const siteUrl = getSiteBaseUrl(siteData)
 
   const items = siteData.posts
     .slice(0, 30)
     .map((post) => {
-      const link = post.externalUrl || `${siteUrl}/post/${encodeURIComponent(post.slug || post.id)}`
+      const link = `${siteUrl}/post/${encodeURIComponent(post.slug || post.id)}`
       const pubDate = new Date(post.timestamp || Date.now()).toUTCString()
       return `    <item>
       <title>${escapeXml(post.title)}</title>

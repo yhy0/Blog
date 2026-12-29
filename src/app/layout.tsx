@@ -4,22 +4,41 @@ import './globals.css'
 import RouteTransitionProvider from '@/components/RouteTransitionProvider'
 import AnalyticsScripts from '@/components/AnalyticsScripts'
 import { getSiteData } from '@/lib/notion'
-import { getSiteBaseUrl } from '@/lib/notionMarkdown'
+import { getSiteBaseUrl, normalizeCanonicalSiteUrl } from '@/lib/notionMarkdown'
+
+const DEFAULT_SITE_URL = normalizeCanonicalSiteUrl(
+  process.env.NEXT_PUBLIC_LINK ||
+    process.env.SITE_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    'https://www.fireline.fun'
+)
+
+const DEFAULT_SITE_TITLE = '剑仙 · 修道之初，谁不想当剑仙'
+const DEFAULT_SITE_DESCRIPTION =
+  '剑仙（fireline.fun）的个人技术与随笔空间，聚焦网络安全研究、红队攻防、AI Agent 实践与开源工程。'
 
 export const metadata: Metadata = {
-  title: '剑仙 · 修道之初，谁不想当剑仙',
-  description: '个人技术与随笔空间 — Notion 驱动博客',
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_LINK ||
-      process.env.SITE_URL ||
-      process.env.NEXT_PUBLIC_SITE_URL ||
-      'https://www.fireline.fun'
-  ),
+  title: DEFAULT_SITE_TITLE,
+  description: DEFAULT_SITE_DESCRIPTION,
+  metadataBase: new URL(DEFAULT_SITE_URL),
   alternates: {
     types: {
       'text/markdown': '/index.md',
       'application/rss+xml': '/rss.xml'
     }
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'zh_CN',
+    url: DEFAULT_SITE_URL,
+    siteName: '剑仙 · fireline.fun',
+    title: DEFAULT_SITE_TITLE,
+    description: DEFAULT_SITE_DESCRIPTION
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: DEFAULT_SITE_TITLE,
+    description: DEFAULT_SITE_DESCRIPTION
   }
 }
 
@@ -39,7 +58,7 @@ export default async function RootLayout({
         '@type': 'WebSite',
         name: config.title || '剑仙',
         url: baseUrl,
-        description: config.bio || config.description || '修道之初，谁不想当剑仙 — 安全研究、AI Agent 与开源工程博客。',
+        description: config.bio || config.description || DEFAULT_SITE_DESCRIPTION,
         inLanguage: 'zh-CN'
       },
       {

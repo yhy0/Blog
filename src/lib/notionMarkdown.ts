@@ -23,6 +23,24 @@ function findBlockById(blockMap: Record<string, any>, id: string | undefined): a
   return unwrapValue(blockMap[id] || blockMap[uuid] || blockMap[clean])
 }
 
+export function normalizeCanonicalSiteUrl(raw?: string): string {
+  const fallback = 'https://www.fireline.fun'
+  const trimmed = (raw || '').trim()
+  if (!trimmed) return fallback
+  try {
+    const parsed = new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`)
+    if (parsed.hostname.toLowerCase() === 'fireline.fun') {
+      parsed.protocol = 'https:'
+      parsed.hostname = 'www.fireline.fun'
+      parsed.port = ''
+    }
+    const path = parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/+$/, '')
+    return `${parsed.origin}${path}`
+  } catch {
+    return trimmed.replace(/\/+$/, '')
+  }
+}
+
 export function getSiteBaseUrl(siteData?: SiteData): string {
   const raw =
     siteData?.config?.link ||
@@ -30,7 +48,160 @@ export function getSiteBaseUrl(siteData?: SiteData): string {
     process.env.SITE_URL ||
     process.env.NEXT_PUBLIC_SITE_URL ||
     'https://www.fireline.fun'
-  return raw.replace(/\/+$/, '')
+  return normalizeCanonicalSiteUrl(raw)
+}
+
+export interface SsrArticleBlock {
+  type: 'h2' | 'h3' | 'p' | 'li' | 'code' | 'quote'
+  text: string
+}
+
+export function extractPlainTextFromMarkdown(markdown: string, maxLength = 145): string {
+  if (!markdown) return ''
+  let text = markdown
+    // Remove YAML frontmatter
+    .replace(/^---[\s\S]*?---\s*/, '')
+    // Remove fenced code blocks
+    .replace(/```[\s\S]*?```/g, ' ')
+    // Remove images
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    // Replace links with anchor text
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    // Remove inline code backticks
+    .replace(/`([^`]+)`/g, '$1')
+    // Remove markdown headings / blockquote / list markers
+    .replace(/^\s{0,3}(?:#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+    // Remove emphasis/strikethrough markers
+    .replace(/[*_~]+/g, '')
+    // Remove HTML tags
+    .replace(/<[^>]+>/g, ' ')
+    // Collapse whitespace
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  if (text.length <= maxLength) return text
+  const sliced = text.slice(0, maxLength)
+  const lastPunct = Math.max(
+    sliced.lastIndexOf('。'),
+    sliced.lastIndexOf('！'),
+    sliced.lastIndexOf('？'),
+    sliced.lastIndexOf('；'),
+    sliced.lastIndexOf('. '),
+    sliced.lastIndexOf('，')
+  )
+  if (lastPunct >= Math.floor(maxLength * 0.65)) {
+    return sliced.slice(0, lastPunct + 1).trim()
+  }
+  return `${sliced.trimEnd()}…`
+}
+
+export function extractSsrArticleBlocks(
+  recordMap: ExtendedRecordMap | null,
+  rootPageId?: string
+): SsrArticleBlock[] {
+  const md = recordMapToMarkdown(recordMap, rootPageId)
+  if (!md) return []
+
+  const blocks: SsrArticleBlock[] = []
+  const lines = md.split(/\r?\n/)
+  let inCode = false
+  let codeLines: string[] = []
+  let paraLines: string[] = []
+
+  const flushPara = () => {
+    if (paraLines.length === 0) return
+    const text = paraLines
+      .join(' ')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/__([^_]+)__/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (text) blocks.push({ type: 'p', text })
+    paraLines = []
+  }
+
+  for (const rawLine of lines) {
+    const line = rawLine.trimEnd()
+    if (line.trim().startsWith('```')) {
+      flushPara()
+      if (inCode) {
+        const codeText = codeLines.join('\n').trim()
+        if (codeText) blocks.push({ type: 'code', text: codeText })
+        codeLines = []
+        inCode = false
+      } else {
+        inCode = true
+      }
+      continue
+    }
+
+    if (inCode) {
+      codeLines.push(rawLine)
+      continue
+    }
+
+    const trimmed = line.trim()
+    if (!trimmed) {
+      flushPara()
+      continue
+    }
+
+    if (trimmed === '---' || trimmed === '***') {
+      flushPara()
+      continue
+    }
+
+    const h2Match = trimmed.match(/^#{1,2}\s+(.+)$/)
+    if (h2Match) {
+      flushPara()
+      blocks.push({ type: 'h2', text: h2Match[1].replace(/[*_`]/g, '').trim() })
+      continue
+    }
+
+    const h3Match = trimmed.match(/^#{3,6}\s+(.+)$/)
+    if (h3Match) {
+      flushPara()
+      blocks.push({ type: 'h3', text: h3Match[1].replace(/[*_`]/g, '').trim() })
+      continue
+    }
+
+    const quoteMatch = trimmed.match(/^>\s*(.+)$/)
+    if (quoteMatch) {
+      flushPara()
+      const qText = quoteMatch[1]
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/[*_`]/g, '')
+        .trim()
+      if (qText) blocks.push({ type: 'quote', text: qText })
+      continue
+    }
+
+    const liMatch = trimmed.match(/^(?:[-*+]|\d+\.)\s+(.+)$/)
+    if (liMatch) {
+      flushPara()
+      const liText = liMatch[1]
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .trim()
+      if (liText) blocks.push({ type: 'li', text: liText })
+      continue
+    }
+
+    paraLines.push(trimmed)
+  }
+
+  flushPara()
+  if (inCode && codeLines.length > 0) {
+    const codeText = codeLines.join('\n').trim()
+    if (codeText) blocks.push({ type: 'code', text: codeText })
+  }
+
+  return blocks
 }
 
 function yamlEscape(val: string): string {

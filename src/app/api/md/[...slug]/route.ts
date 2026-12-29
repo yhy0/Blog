@@ -25,7 +25,7 @@ function markdownResponse(body: string, canonicalUrl: string, status = 200): Nex
       Vary: 'Accept',
       Link: `<${canonicalUrl}>; rel="canonical"`,
       'X-Content-Format': 'markdown',
-      'X-Robots-Tag': 'index, follow'
+      'X-Robots-Tag': 'noindex, follow'
     }
   })
 }

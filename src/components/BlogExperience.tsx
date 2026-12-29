@@ -319,6 +319,12 @@ export default function BlogExperience({
     return () => io.disconnect()
   }, [displayedPosts, viewMode])
 
+  const getPostHref = (post: BlogPost) =>
+    `/post/${encodeURIComponent(post.slug || post.id)}`
+
+  const isModifiedClick = (e: MouseEvent) =>
+    e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0
+
   const openArticleWithLensDive = (post: BlogPost) => {
     if (post.externalUrl) {
       window.open(post.externalUrl, '_blank', 'noopener,noreferrer')
@@ -780,7 +786,21 @@ export default function BlogExperience({
                                 className="font-print font-black text-2xl sm:text-3xl md:text-4xl leading-[1.28] tracking-[0.03em] group-hover:text-[var(--accent)] transition-colors duration-300"
                                 style={{ color: post.cover ? '#ffffff' : 'var(--ink-strong)' }}
                               >
-                                {post.title}
+                                <a
+                                  href={getPostHref(post)}
+                                  onClick={(e) => {
+                                    if (isModifiedClick(e)) {
+                                      e.stopPropagation()
+                                      return
+                                    }
+                                    e.preventDefault()
+                                    e.stopPropagation()
+                                    openArticleWithLensDive(post)
+                                  }}
+                                  className="hover:text-[var(--accent)] transition-colors duration-300"
+                                >
+                                  {post.title}
+                                </a>
                               </h2>
                               {post.summary && (
                                 <p
@@ -943,7 +963,21 @@ export default function BlogExperience({
                               className="font-print font-bold text-lg sm:text-xl leading-snug tracking-[0.02em] group-hover:text-[var(--accent)] transition-colors duration-300 line-clamp-2"
                               style={{ color: 'var(--ink-strong)' }}
                             >
-                              {post.title}
+                              <a
+                                href={getPostHref(post)}
+                                onClick={(e) => {
+                                  if (isModifiedClick(e)) {
+                                    e.stopPropagation()
+                                    return
+                                  }
+                                  e.preventDefault()
+                                  e.stopPropagation()
+                                  openArticleWithLensDive(post)
+                                }}
+                                className="hover:text-[var(--accent)] transition-colors duration-300"
+                              >
+                                {post.title}
+                              </a>
                             </h2>
 
                             {post.summary && (
@@ -1050,9 +1084,14 @@ export default function BlogExperience({
                         style={{ borderLeft: '1px solid var(--rule-strong)' }}
                       >
                         {posts.map((post) => (
-                          <button
+                          <a
                             key={post.id}
-                            onClick={() => openArticleWithLensDive(post)}
+                            href={getPostHref(post)}
+                            onClick={(e) => {
+                              if (isModifiedClick(e)) return
+                              e.preventDefault()
+                              openArticleWithLensDive(post)
+                            }}
                             className="group w-full text-left py-2.5 px-3 rounded-xl hover:bg-current/5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-4 transition"
                           >
                             <div className="flex items-center gap-3 min-w-0">
@@ -1075,7 +1114,7 @@ export default function BlogExperience({
                             >
                               {post.category}
                             </span>
-                          </button>
+                          </a>
                         ))}
                       </div>
                     </div>

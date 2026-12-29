@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowUpRight, Calendar, Check, Command, Copy, Eye, FileText,
 import { getTextContent } from 'notion-utils'
 import type { ExtendedRecordMap } from 'notion-types'
 import type { BlogPost, NavPage, SiteData } from '@/lib/notion'
-import { renderPostMarkdown } from '@/lib/notionMarkdown'
+import { renderPostMarkdown, type SsrArticleBlock } from '@/lib/notionMarkdown'
 import CinemaWorld, { type WorldMood } from './CinemaWorld'
 import SiteHeader, { type NavSection } from './SiteHeader'
 import { useRouteTransition } from './RouteTransitionProvider'
@@ -44,6 +44,11 @@ interface NotionArticleViewProps {
   post: BlogPost | null
   siteData: SiteData
   error?: string
+  ssrBlocks?: SsrArticleBlock[]
+}
+
+function isModifiedClick(e: MouseEvent): boolean {
+  return e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0
 }
 
 function extractToc(recordMap: ExtendedRecordMap | null): TocItem[] {
@@ -100,8 +105,36 @@ export default function NotionArticleView({
   recordMap,
   post,
   siteData,
-  error
+  error,
+  ssrBlocks = []
 }: NotionArticleViewProps) {
+  const [notionReady, setNotionReady] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    import('react-notion-x')
+      .then(() => {
+        if (!cancelled) setNotionReady(true)
+      })
+      .catch(() => {
+        if (!cancelled) setNotionReady(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const { prevPost, nextPost } = useMemo(() => {
+    if (!post || !siteData.posts.length) return { prevPost: null, nextPost: null }
+    const idx = siteData.posts.findIndex(
+      (p) => p.id === post.id || (post.slug && p.slug === post.slug)
+    )
+    if (idx === -1) return { prevPost: null, nextPost: null }
+    return {
+      prevPost: idx > 0 ? siteData.posts[idx - 1] : null,
+      nextPost: idx < siteData.posts.length - 1 ? siteData.posts[idx + 1] : null
+    }
+  }, [post, siteData.posts])
   const { navigate } = useRouteTransition()
   const progressRef = useRef(0.68)
   const [mood, setMood] = useState<WorldMood>('dusk')
@@ -408,13 +441,18 @@ export default function NotionArticleView({
                 <div className="relative z-10 flex flex-col justify-between flex-1 p-6 sm:p-10 md:p-12">
 
                 <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-                  <button
-                    onClick={handleBackHome}
+                  <a
+                    href="/"
+                    onClick={(e) => {
+                      if (isModifiedClick(e)) return
+                      e.preventDefault()
+                      handleBackHome()
+                    }}
                     className="inline-flex items-center gap-1.5 text-xs font-print tracking-[0.12em] text-white/80 hover:text-white transition"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     返回首页
-                  </button>
+                  </a>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -525,14 +563,19 @@ export default function NotionArticleView({
             ) : (
               <div className="relative z-10 px-6 sm:px-10 md:px-12 pt-7 sm:pt-10">
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-                  <button
-                    onClick={handleBackHome}
+                  <a
+                    href="/"
+                    onClick={(e) => {
+                      if (isModifiedClick(e)) return
+                      e.preventDefault()
+                      handleBackHome()
+                    }}
                     className="inline-flex items-center gap-1.5 text-xs font-print tracking-[0.12em] transition hover:opacity-75"
                     style={{ color: 'var(--muted)' }}
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     返回首页
-                  </button>
+                  </a>
                   {post && (
                     <div className="flex items-center gap-2">
                       <button
@@ -692,6 +735,74 @@ export default function NotionArticleView({
                 </div>
               ) : (
                 <div className="notion-editorial">
+                  {!notionReady && ssrBlocks.length > 0 && (
+                    <div
+                      data-ssr-article="true"
+                      className="space-y-4 text-[15px] leading-8"
+                      style={{ color: 'var(--ink)' }}
+                    >
+                      {ssrBlocks.map((block, idx) => {
+                        if (block.type === 'h2') {
+                          return (
+                            <h2
+                              key={idx}
+                              className="font-print font-bold text-xl pt-3"
+                              style={{ color: 'var(--ink-strong)' }}
+                            >
+                              {block.text}
+                            </h2>
+                          )
+                        }
+                        if (block.type === 'h3') {
+                          return (
+                            <h3
+                              key={idx}
+                              className="font-print font-semibold text-lg pt-2"
+                              style={{ color: 'var(--ink-strong)' }}
+                            >
+                              {block.text}
+                            </h3>
+                          )
+                        }
+                        if (block.type === 'code') {
+                          return (
+                            <pre
+                              key={idx}
+                              className="p-4 rounded-xl overflow-x-auto text-xs font-mono leading-relaxed"
+                              style={{
+                                backgroundColor: 'var(--surface-l1)',
+                                border: '1px solid var(--rule)'
+                              }}
+                            >
+                              <code>{block.text}</code>
+                            </pre>
+                          )
+                        }
+                        if (block.type === 'quote') {
+                          return (
+                            <blockquote
+                              key={idx}
+                              className="pl-4 py-1 text-sm"
+                              style={{
+                                borderLeft: '3px solid var(--accent)',
+                                color: 'var(--muted)'
+                              }}
+                            >
+                              {block.text}
+                            </blockquote>
+                          )
+                        }
+                        if (block.type === 'li') {
+                          return (
+                            <p key={idx} className="pl-4">
+                              · {block.text}
+                            </p>
+                          )
+                        }
+                        return <p key={idx}>{block.text}</p>
+                      })}
+                    </div>
+                  )}
                   <NotionRenderer
                     recordMap={recordMap}
                     fullPage={false}
@@ -707,6 +818,75 @@ export default function NotionArticleView({
                     <CareerTimeline timeline={careerTimeline} mood={mood} />
                   )}
                 </div>
+              )}
+
+              {(prevPost || nextPost) && (
+                <nav
+                  aria-label="上下篇导航"
+                  className="mt-10 pt-6 grid grid-cols-1 sm:grid-cols-2 gap-3"
+                  style={{ borderTop: '1px solid var(--rule)' }}
+                >
+                  {prevPost ? (
+                    <a
+                      href={`/post/${encodeURIComponent(prevPost.slug || prevPost.id)}`}
+                      onClick={(e) => {
+                        if (isModifiedClick(e)) return
+                        e.preventDefault()
+                        navigate(`/post/${encodeURIComponent(prevPost.slug || prevPost.id)}`, {
+                          title: prevPost.title,
+                          subtitle: prevPost.category,
+                          direction: 'push-in'
+                        })
+                      }}
+                      className="group p-4 rounded-2xl transition hover:border-[var(--accent)]"
+                      style={{
+                        backgroundColor: 'var(--surface-l1)',
+                        border: '1px solid var(--rule)'
+                      }}
+                    >
+                      <div className="text-[11px] font-mono mb-1" style={{ color: 'var(--muted)' }}>
+                        ← 上一篇
+                      </div>
+                      <div
+                        className="font-print font-semibold text-sm line-clamp-1 group-hover:text-[var(--accent)] transition-colors"
+                        style={{ color: 'var(--ink-strong)' }}
+                      >
+                        {prevPost.title}
+                      </div>
+                    </a>
+                  ) : (
+                    <div />
+                  )}
+                  {nextPost && (
+                    <a
+                      href={`/post/${encodeURIComponent(nextPost.slug || nextPost.id)}`}
+                      onClick={(e) => {
+                        if (isModifiedClick(e)) return
+                        e.preventDefault()
+                        navigate(`/post/${encodeURIComponent(nextPost.slug || nextPost.id)}`, {
+                          title: nextPost.title,
+                          subtitle: nextPost.category,
+                          direction: 'push-in'
+                        })
+                      }}
+                      className="group p-4 rounded-2xl text-right transition hover:border-[var(--accent)]"
+                      style={{
+                        backgroundColor: 'var(--surface-l1)',
+                        border: '1px solid var(--rule)'
+                      }}
+                    >
+                      <div className="text-[11px] font-mono mb-1" style={{ color: 'var(--muted)' }}>
+                        下一篇 →
+                      </div>
+                      <div
+                        className="font-print font-semibold text-sm line-clamp-1 group-hover:text-[var(--accent)] transition-colors"
+                        style={{ color: 'var(--ink-strong)' }}
+                      >
+                        {nextPost.title}
+                      </div>
+                    </a>
+                  )}
+                </nav>
               )}
 
               <CommentSection
