@@ -36,61 +36,72 @@ interface TelemetryDashboardProps {
 }
 
 // ============================================================
-// Lightweight Equirectangular Dotted World Map Generator
-// Continent bounding-polygon silhouettes on a 72x34 dot grid
+// Natural Earth dotted world map
+// Pre-baked from Natural Earth 1:50m land polygons (public domain).
+// 120x54 equirectangular grid, row-major hex bitmask.
+// Each hex digit stores 4 columns, most-significant bit on the left.
+// Cell centers use the same lon/lat window as projectLonLat, so
+// region pins stay geographically aligned with the coastline dots.
+// Antarctica below -56° is omitted, matching the previous map window.
 // ============================================================
-const CONTINENT_POLYGONS: [number, number][][] = [
-  // North America
-  [
-    [-168, 66], [-140, 70], [-115, 70], [-82, 65], [-60, 52], [-66, 44],
-    [-75, 35], [-81, 25], [-90, 21], [-97, 16], [-105, 19], [-117, 32],
-    [-125, 48], [-142, 60], [-162, 60]
-  ],
-  // Greenland
-  [[-52, 82], [-20, 82], [-22, 66], [-44, 60], [-56, 70]],
-  // South America
-  [
-    [-80, 10], [-62, 10], [-48, 0], [-35, -8], [-40, -23], [-54, -35],
-    [-66, -54], [-74, -52], [-72, -32], [-80, -14], [-81, -2]
-  ],
-  // Europe
-  [
-    [-10, 36], [4, 36], [16, 38], [28, 41], [40, 48], [56, 62],
-    [40, 70], [18, 70], [4, 62], [-8, 56], [-10, 44]
-  ],
-  // Africa
-  [
-    [-16, 16], [-6, 35], [10, 37], [32, 31], [43, 12], [51, 10],
-    [41, -10], [34, -26], [20, -35], [14, -24], [8, -4], [-14, 6]
-  ],
-  // Asia
-  [
-    [36, 42], [56, 46], [62, 66], [96, 74], [140, 72], [170, 66],
-    [160, 54], [142, 46], [130, 34], [122, 22], [108, 12], [100, 2],
-    [94, 16], [80, 8], [68, 22], [56, 24], [44, 14], [35, 30]
-  ],
-  // Japan
-  [[130, 31], [140, 35], [145, 44], [140, 44], [134, 36]],
-  // Indonesia / SE Asia Islands
-  [[96, 5], [118, 4], [128, -6], [112, -9], [104, -6]],
-  // Australia
-  [[114, -22], [130, -12], [146, -16], [154, -28], [148, -38], [134, -35], [116, -34]],
-  // New Zealand
-  [[167, -46], [178, -36], [176, -42], [169, -46]]
+const MAP_DOT_COLS = 120
+const MAP_DOT_ROWS = 54
+const MAP_DOT_HEX: string[] = [
+  '00003dff8ffff00020000006000000',
+  '0000611080fffc00000210ff402400',
+  '00005f47c0fff00000043ffffe3401',
+  '0ff5efaa387fe000fc11bfffffffff',
+  '8ffffffe7c7f0000ffbfefffffffff',
+  '47fffffb38380c01defffffffffffe',
+  '1ffffff1e0380007bfffffffffffdc',
+  '2e0fffe074000007bffffffffffb40',
+  '0107fff87c000043ffffffffffc0c0',
+  '3003fffeff0000a33fffffffff8080',
+  '0002ffff7f0000f7fffffffffff081',
+  '0000fffff500001ffffffffffff000',
+  '00007ffffe00003ffff7ffffffd000',
+  '00007ffff000001efaefffffff9000',
+  '00007fffe00000f33867fffffe0000',
+  '00007fffc00000ea3ff7ffffe82000',
+  '00003fff800000e32ff7fffffa2000',
+  '00003fff8000007e13fffffff08000',
+  '00000fff000000ff21fffffff10000',
+  '00000fe9000000ffffeffffff00000',
+  '000003c1000001fffff7fffff00000',
+  '000005c0000003fffef83fffe80000',
+  '000001c0800007fffffe3fff800000',
+  '020000ec200003ffff7e0f1e800000',
+  '00000078480003ffff7c0e1e080000',
+  '0000000e020007ffffb00c0f000000',
+  '00000002000003ffffc0040b0c0000',
+  '000000003e0001fffff004081c0000',
+  '000000007e0001fffff00200040000',
+  '000000007fc000a7ffe00014200000',
+  '000000007fc00003ffe00008600000',
+  '00000008ffe00003ffc00006e30000',
+  '00000000fff80001ff800007d6e000',
+  '00000000fffe0001ff00000208b300',
+  '00000000fffe0000ff000000f87800',
+  '000000007ffe0000ff800000140440',
+  '000000007ffc0000ff800000019000',
+  '000000003ffc0001ff900000039010',
+  '008000001ffc0001ff3000000fd801',
+  '000000001ffc0000fe3000001ff800',
+  '000000001ff80000fe2000003ffc10',
+  '000000001fe00000fe2000003ffe00',
+  '000000001fe00000fc0000003ffe00',
+  '000000001fc000007c0000003ffe00',
+  '000000001f800000780000003cfe00',
+  '000000001f00000000000000207c00',
+  '000000003f00000000000000003c02',
+  '000000003c00000000000000000002',
+  '000000003800000000000000000804',
+  '000000003800000000000000000008',
+  '000000003800000000000000000000',
+  '000000007000000000002000000000',
+  '000000003300000000000000000000',
+  '000000003c02000000000000000000'
 ]
-
-function pointInPolygon(x: number, y: number, poly: [number, number][]): boolean {
-  let inside = false
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const xi = poly[i][0]
-    const yi = poly[i][1]
-    const xj = poly[j][0]
-    const yj = poly[j][1]
-    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-9) + xi
-    if (intersect) inside = !inside
-  }
-  return inside
-}
 
 function projectLonLat(lon: number, lat: number): { x: number; y: number } {
   // Map lon [-175..180] -> [20..780], lat [78..-56] -> [18..362]
@@ -101,9 +112,15 @@ function projectLonLat(lon: number, lat: number): { x: number; y: number } {
 
 const WORLD_MAP_DOTS: { x: number; y: number }[] = (() => {
   const dots: { x: number; y: number }[] = []
-  for (let lat = 74; lat >= -54; lat -= 4.2) {
-    for (let lon = -170; lon <= 176; lon += 4.6) {
-      if (CONTINENT_POLYGONS.some((poly) => pointInPolygon(lon, lat, poly))) {
+  const dlon = 355 / MAP_DOT_COLS
+  const dlat = 134 / MAP_DOT_ROWS
+  for (let row = 0; row < MAP_DOT_ROWS; row++) {
+    const hex = MAP_DOT_HEX[row]
+    const lat = 78 - (row + 0.5) * dlat
+    for (let col = 0; col < MAP_DOT_COLS; col++) {
+      const nibble = parseInt(hex[col >> 2], 16)
+      if (((nibble >> (3 - (col & 3))) & 1) === 1) {
+        const lon = -175 + (col + 0.5) * dlon
         dots.push(projectLonLat(lon, lat))
       }
     }
@@ -805,7 +822,7 @@ export default function TelemetryDashboard({
                   {/* Continent Dot Matrix */}
                   <g fill="var(--ink)" opacity={isDusk ? 0.2 : 0.16}>
                     {WORLD_MAP_DOTS.map((d, i) => (
-                      <circle key={i} cx={d.x} cy={d.y} r="1.55" />
+                      <circle key={i} cx={d.x} cy={d.y} r="1.28" />
                     ))}
                   </g>
 
