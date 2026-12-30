@@ -632,6 +632,8 @@ export function renderWorksMarkdown(
       if (w.summary) lines.push(`- 简介: ${w.summary}`)
       if (w.githubUrl) lines.push(`- GitHub: ${w.githubUrl}`)
       if (w.demoUrl) lines.push(`- 站点 / 演示: ${w.demoUrl}`)
+      else if (/github\.com\/yhy0\/FinderX(?:\.git)?\/?$/i.test(w.githubUrl))
+        lines.push('- 站点 / 演示: [Finder X 官网](https://finderx.fireline.fun/)')
       if (w.hasDetailPage) lines.push(`- 详情 Markdown: ${baseUrl}/post/${encodeURIComponent(w.slug || w.id)}.md`)
       lines.push('')
     }
@@ -804,7 +806,11 @@ export function renderLlmsTxt(
     lines.push(`## 开源作品 (${notionWorks.length})`)
     for (const w of notionWorks) {
       const link = w.githubUrl || w.demoUrl || `${baseUrl}/works.md`
-      lines.push(`- [${w.title}](${link}) (${w.category})${w.summary ? `: ${w.summary}` : ''}`)
+      const finderSite =
+        /github\.com\/yhy0\/FinderX(?:\.git)?\/?$/i.test(w.githubUrl) && !w.demoUrl
+          ? ' [Finder X 官网](https://finderx.fireline.fun/)'
+          : ''
+      lines.push(`- [${w.title}](${link}) (${w.category})${w.summary ? `: ${w.summary}` : ''}${finderSite}`)
     }
     lines.push('')
   }

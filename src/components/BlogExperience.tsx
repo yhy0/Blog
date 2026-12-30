@@ -1222,7 +1222,16 @@ export default function BlogExperience({
             <span className="font-print tracking-[0.16em]">
               © {siteCfg.since || '2023'} 剑仙 · {siteCfg.title || 'yhy'} · {siteCfg.bio}
             </span>
-            <div className="flex items-center gap-4 font-mono">
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-mono">
+              <a
+                href="https://finderx.fireline.fun/"
+                target="_blank"
+                rel="noopener"
+                className="inline-flex items-center gap-1 whitespace-nowrap hover:underline"
+              >
+                Finder X
+                <ArrowUpRight className="w-3 h-3" />
+              </a>
               <a
                 href="/rss.xml"
                 target="_blank"

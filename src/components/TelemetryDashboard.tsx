@@ -1117,10 +1117,19 @@ export default function TelemetryDashboard({
           <span className="font-print tracking-[0.16em]">
             © {siteCfg.since || '2023'} 剑仙 · 全网遥测 · 数据校准于 {telemetry.fetchedAt.slice(11, 19)} UTC
           </span>
-          <div className="flex items-center gap-4 font-mono">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-mono">
             <button type="button" onClick={handleBackHome} className="hover:underline">
               返回首页
             </button>
+            <a
+              href="https://finderx.fireline.fun/"
+              target="_blank"
+              rel="noopener"
+              className="inline-flex items-center gap-1 whitespace-nowrap hover:underline"
+            >
+              Finder X
+              <ArrowUpRight className="w-3 h-3" />
+            </a>
             <a href="/rss.xml" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">
               <Rss className="w-3 h-3" />
               RSS

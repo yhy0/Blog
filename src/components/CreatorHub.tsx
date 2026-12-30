@@ -562,6 +562,25 @@ export default function CreatorHub({
                   })}
                 </div>
               )}
+              <div
+                className="mt-4 pt-3.5 flex items-center justify-between gap-3 text-xs leading-relaxed"
+                style={{ borderTop: '1px solid var(--rule)', color: 'var(--ink)' }}
+              >
+                <p>
+                  最近开源了{' '}
+                  <a
+                    href="https://finderx.fireline.fun/"
+                    target="_blank"
+                    rel="noopener"
+                    data-cursor="action"
+                    className="font-semibold underline underline-offset-4 hover:opacity-80"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    Finder X
+                  </a>
+                  ，一款使用 Swift + AppKit 开发的原生 macOS 多分区文件管理器，内置剪贴板历史、文件暂存架和磁盘清理。
+                </p>
+              </div>
             </div>
           </div>
 

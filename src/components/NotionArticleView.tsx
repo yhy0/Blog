@@ -820,6 +820,57 @@ export default function NotionArticleView({
                 </div>
               )}
 
+              {(() => {
+                if (!post) return null
+                const isAbout = post.slug === 'about' || post.title === '关于我'
+                const isToolPost = ['工具', '开源工具'].includes(post.category)
+                const isMacPost = /macOS|MacBook|访达|Finder\s?X|剪贴板/i.test(
+                  [post.title, post.summary, ...post.tags].join(' ')
+                )
+                if (!isAbout && !isToolPost && !isMacPost) return null
+                if (recordMap && JSON.stringify(recordMap).includes('finderx.fireline.fun')) return null
+                return (
+                  <aside
+                    aria-label="开源作品推荐"
+                    className="mt-10 p-5 rounded-2xl text-sm leading-7"
+                    style={{
+                      backgroundColor: 'var(--surface-l1)',
+                      border: '1px solid var(--rule)',
+                      color: 'var(--ink)'
+                    }}
+                  >
+                    <div className="text-[11px] font-mono mb-2" style={{ color: 'var(--muted)' }}>
+                      {isAbout ? '近期开源作品' : '作者的开源工具'}
+                    </div>
+                    <p>
+                      如果你使用 macOS，可以试试我用 Swift + AppKit 写的{' '}
+                      <a
+                        href="https://finderx.fireline.fun/"
+                        target="_blank"
+                        rel="noopener"
+                        data-cursor="action"
+                        className="font-semibold underline underline-offset-4 hover:opacity-80"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        Finder X
+                      </a>
+                      ：一款免费开源的多分区文件管理器，集成了剪贴板历史、文件暂存架和磁盘清理。你可以在官网在线体验，或前往{' '}
+                      <a
+                        href="https://github.com/yhy0/FinderX"
+                        target="_blank"
+                        rel="noopener"
+                        data-cursor="action"
+                        className="underline underline-offset-4 hover:opacity-80"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        GitHub
+                      </a>
+                      {' '}查看源代码。
+                    </p>
+                  </aside>
+                )
+              })()}
+
               {(prevPost || nextPost) && (
                 <nav
                   aria-label="上下篇导航"

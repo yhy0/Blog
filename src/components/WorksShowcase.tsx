@@ -105,6 +105,12 @@ function extractRepoKey(url: string): string {
   return m[1].replace(/\.git$/i, '').toLowerCase()
 }
 
+const FINDER_X_URL = 'https://finderx.fireline.fun/'
+
+function isFinderX(work: Pick<EnrichedWork, 'githubUrl'>): boolean {
+  return extractRepoKey(work.githubUrl) === 'yhy0/finderx'
+}
+
 function getStatusTone(status: string, mood: WorldMood): { color: string; bg: string; border: string } {
   const s = status.toLowerCase()
   const isDusk = mood === 'dusk'
@@ -220,7 +226,9 @@ export default function WorksShowcase({
           ...w,
           summary: w.summary || matchedRepo?.description || '开源安全与工程实践作品',
           githubUrl: w.githubUrl || matchedRepo?.url || '',
-          demoUrl: w.demoUrl || matchedRepo?.homepage || '',
+          demoUrl: isFinderX({ githubUrl: w.githubUrl || matchedRepo?.url || '' })
+            ? w.demoUrl || FINDER_X_URL
+            : w.demoUrl || matchedRepo?.homepage || '',
           tags: mergedTags,
           stars: matchedRepo?.stars || 0,
           forks: matchedRepo?.forks || 0,
@@ -241,7 +249,9 @@ export default function WorksShowcase({
       tags: [repo.language, ...(repo.topics || [])].filter(Boolean).slice(0, 4),
       cover: '',
       githubUrl: repo.url,
-      demoUrl: repo.homepage || '',
+      demoUrl: isFinderX({ githubUrl: repo.url })
+        ? repo.homepage || FINDER_X_URL
+        : repo.homepage || '',
       status: idx < 3 ? '主力开源' : '活跃维护',
       featured: idx < 2,
       order: idx + 1,
@@ -767,6 +777,26 @@ export default function WorksShowcase({
                           {work.summary}
                         </p>
 
+                        {isFinderX(work) && (
+                          <p
+                            className="mt-3 text-sm leading-relaxed"
+                            style={{ color: 'var(--ink)' }}
+                          >
+                            免费开源（GPL-3.0），使用 Swift + AppKit 开发，还集成了剪贴板历史、文件暂存架和磁盘清理。可以在{' '}
+                            <a
+                              href={FINDER_X_URL}
+                              target="_blank"
+                              rel="noopener"
+                              data-cursor="action"
+                              className="underline underline-offset-4 hover:opacity-80"
+                              style={{ color: 'var(--accent)' }}
+                            >
+                              Finder X 官网
+                            </a>
+                            {' '}在线试用并下载。
+                          </p>
+                        )}
+
                         {work.tags.length > 0 && (
                           <div className="mt-4 flex flex-wrap gap-2">
                             {work.tags.slice(0, 5).map((tag) => (
@@ -840,7 +870,7 @@ export default function WorksShowcase({
                             }}
                           >
                             <ExternalLink className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-                            <span>在线体验</span>
+                            <span>{isFinderX(work) ? 'Finder X 官网' : '在线体验'}</span>
                           </a>
                         )}
 
@@ -1180,11 +1210,13 @@ export default function WorksShowcase({
                               target="_blank"
                               rel="noreferrer"
                               data-cursor="action"
-                              title="在线体验 / 文档"
-                              className="p-1.5 rounded-full transition hover:text-[var(--accent)]"
+                              title={isFinderX(work) ? 'Finder X 官网' : '在线体验 / 文档'}
+                              aria-label={isFinderX(work) ? 'Finder X 官网' : undefined}
+                              className={`${isFinderX(work) ? 'inline-flex items-center gap-1 px-2.5 py-1' : 'p-1.5'} rounded-full transition hover:text-[var(--accent)]`}
                               style={{ border: '1px solid var(--rule-strong)' }}
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
+                              {isFinderX(work) && <span>Finder X 官网</span>}
                             </a>
                           )}
                           {work.githubUrl && (
@@ -1225,10 +1257,19 @@ export default function WorksShowcase({
           <span className="font-print tracking-[0.16em]">
             © {siteCfg.since || '2023'} 剑仙 · {siteCfg.title || 'yhy'} · 开源作品陈列柜
           </span>
-          <div className="flex items-center gap-4 font-mono">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-mono">
             <button type="button" onClick={handleBackHome} className="hover:underline">
               返回首页
             </button>
+            <a
+              href="https://finderx.fireline.fun/"
+              target="_blank"
+              rel="noopener"
+              className="inline-flex items-center gap-1 whitespace-nowrap hover:underline"
+            >
+              Finder X
+              <ArrowUpRight className="w-3 h-3" />
+            </a>
             <a href="/rss.xml" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">
               <Rss className="w-3 h-3" />
               RSS
